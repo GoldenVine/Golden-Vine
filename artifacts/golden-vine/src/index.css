@@ -770,3 +770,5 @@
 .ns-points-summary p { margin: 0 0 4px; }
 .ns-staff-gate { display: grid; gap: 10px; width: 100%; max-width: 320px; margin: 28px auto 0; text-align: left; }
 .ns-staff-gate-buttons { display: flex; gap: 8px; justify-content: space-between; }
+.ns-staff-link { display: inline-flex; align-items: center; gap: 6px; margin-top: 18px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink-soft); font-size: 13px; font-weight: 600; cursor: pointer; }
+.ns-staff-gate.is-small { margin: 18px 0 0; max-width: 280px; }

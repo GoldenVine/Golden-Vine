@@ -886,7 +886,7 @@ function RewardNotice({ member, earned }: { member: RewardsMember; earned: numbe
 
 // A button that only works after a staff member types the studio code, so
 // clients can't start another form or purchase themselves.
-function StaffGate({ label, onUnlock }: { label: string; onUnlock: () => void }) {
+function StaffGate({ label, onUnlock, small = false }: { label: string; onUnlock: () => void; small?: boolean }) {
   const [open, setOpen] = useState(false);
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
@@ -902,8 +902,8 @@ function StaffGate({ label, onUnlock }: { label: string; onUnlock: () => void })
     setError("");
     onUnlock();
   };
-  if (!open) return <button type="button" className="ns-button ns-button-primary ns-new-form" onClick={() => setOpen(true)}><LockKeyhole size={15} /> {label}</button>;
-  return <form className="ns-staff-gate" onSubmit={confirm}>
+  if (!open) return <button type="button" className={small ? "ns-staff-link" : "ns-button ns-button-primary ns-new-form"} onClick={() => setOpen(true)}><LockKeyhole size={small ? 13 : 15} /> {label}</button>;
+  return <form className={`ns-staff-gate ${small ? "is-small" : ""}`} onSubmit={confirm}>
     <label className="ns-label" htmlFor="staff-code">Staff code</label>
     <input className="ns-input" id="staff-code" type="password" inputMode="numeric" autoComplete="off" autoFocus value={code} onChange={(event) => { setCode(event.target.value.replace(/[^0-9]/g, "")); setError(""); }} maxLength={8} />
     {error ? <p className="ns-error" role="alert">{error}</p> : null}
@@ -1259,7 +1259,8 @@ export function Consent() {
       <StaffGate label="Start a new consent form" onUnlock={startNewForm} />
     </section></main> : <main className="ns-main">
       <section className="ns-intro"><div className="ns-intro-art" aria-hidden="true"><img src={asset("images/gv-app-logo.webp")} alt="" /><span className="ns-intro-art-line" /></div><p className="ns-kicker">Before your appointment</p><h1 className="ns-title">A little care before we begin.</h1><p className="ns-intro-copy">{mode === "purchase" ? "Earning points on a purchase? Fill in your details below and we’ll add them to your Golden Vine Rewards balance." : FORM_CONFIG[formType].intro}</p>
-        {mode === "purchase" ? <><FormSwitch active="purchase" onSwitch={switchMode} /><p className="ns-form-switch-note">You’re adding a purchase to Golden Vine Rewards.</p></> : step === 0 ? <><FormSwitch active={formType} onSwitch={switchMode} /><p className="ns-form-switch-note">You’re filling in the {FORM_CONFIG[formType].title.toLowerCase()}.</p></> : <p className="ns-form-switch-note">{FORM_CONFIG[formType].title}</p>}</section>
+        {mode === "purchase" ? <><FormSwitch active="purchase" onSwitch={switchMode} /><p className="ns-form-switch-note">You’re adding a purchase to Golden Vine Rewards.</p></> : step === 0 ? <><FormSwitch active={formType} onSwitch={switchMode} /><p className="ns-form-switch-note">You’re filling in the {FORM_CONFIG[formType].title.toLowerCase()}.</p></> : <p className="ns-form-switch-note">{FORM_CONFIG[formType].title}</p>}
+        {mode === "purchase" || step === 0 ? <StaffGate small label="Staff: rewards" onUnlock={() => { window.location.href = "/rewards"; }} /> : null}</section>
       {mode === "purchase" ? <PurchaseOnly /> : <div className="ns-flow"><Progress step={step} /><form ref={formRef} className="ns-form" name="consent" method="POST" action={formEndpoint} data-netlify="true" onSubmit={submit} noValidate><input type="hidden" name="form-name" value="consent" /><input type="hidden" name="bot-field" value="" aria-hidden="true" />
         {step === 0 ? <DetailsStep formType={formType} values={values} errors={errors} toggleReferral={toggleReferral} updateValue={updateValue} isPractitionerLocked={isPractitionerLocked} setIsPractitionerLocked={setIsPractitionerLocked} /> : null}
         {step === 1 ? <HealthStep formType={formType} values={values} errors={errors} updateValue={updateValue} /> : null}

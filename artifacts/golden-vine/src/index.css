@@ -724,3 +724,35 @@
 .ns-button:disabled { opacity: .45; cursor: not-allowed; }
 .ns-new-form { margin-top: 28px; }
 .ns-mark-logo { width: 34px; height: 34px; object-fit: cover; display: block; border-radius: 8px; }
+.ns-form-switch-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ns-form-switch-3 .ns-form-switch-button { min-width: 130px; padding: 0 18px; }
+.ns-rewards-card { border-color: #c9a84c; }
+.ns-purchase { display: block; }
+
+/* Golden Vine Rewards staff page */
+.ns-rewards { max-width: 820px; margin: 0 auto; display: grid; gap: 18px; padding-top: 32px; padding-bottom: 48px; }
+.ns-rewards-signin { display: grid; gap: 14px; max-width: 460px; margin: 40px auto 0; }
+.ns-rewards-search { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; color: var(--ink-soft); }
+.ns-rewards-search .ns-input { flex: 1; }
+.ns-member-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ns-member-list button { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: left; padding: 14px 18px; border: 1px solid var(--line); border-radius: 14px; background: rgba(255,255,255,.6); cursor: pointer; }
+.ns-member-list button span:first-child { display: grid; }
+.ns-member-list small { color: var(--ink-soft); font-size: 13px; }
+.ns-member-list-points { display: grid; justify-items: end; font-weight: 700; white-space: nowrap; }
+.ns-member-list em { font-style: normal; font-size: 12px; font-weight: 700; color: #8a6a12; background: #fbf1cf; border-radius: 999px; padding: 2px 10px; margin-top: 4px; }
+.ns-member { display: grid; gap: 12px; }
+.ns-member-back { justify-self: start; }
+.ns-member-points { font-size: 20px; margin: 0; }
+.ns-member-points span { font-size: 14px; color: var(--ink-soft); }
+.ns-member-heading { font-weight: 800; letter-spacing: .08em; text-transform: uppercase; font-size: 13px; margin: 18px 0 0; }
+.ns-tier-list { display: grid; gap: 8px; }
+.ns-tier { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; opacity: .65; }
+.ns-tier.is-ready { opacity: 1; border-color: #c9a84c; background: #fffae7; }
+.ns-tier > div:first-child { display: grid; }
+.ns-tier span { font-size: 13px; color: var(--ink-soft); }
+.ns-tier-confirm { display: flex; gap: 8px; flex-wrap: wrap; }
+.ns-button-danger { background: #9b2c2c; color: #fff; }
+.ns-history { width: 100%; border-collapse: collapse; font-size: 14px; }
+.ns-history td { padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.ns-history td.is-minus { color: #9b2c2c; }
+.ns-confirmation-note svg { display: inline; vertical-align: -2px; }

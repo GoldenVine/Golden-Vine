@@ -31,11 +31,21 @@ import { About } from "@/pages/About";
 import { Contact } from "@/pages/Contact";
 import { Consent } from "@/pages/Consent";
 import { Privacy } from "@/pages/Privacy";
+import { Rewards } from "@/pages/Rewards";
 
 const queryClient = new QueryClient();
 
 function Router() {
   const [location] = useLocation();
+
+  if (location === "/rewards") {
+    return (
+      <>
+        <ScrollToTop />
+        <Rewards />
+      </>
+    );
+  }
 
   if (location === "/consent") {
     return (

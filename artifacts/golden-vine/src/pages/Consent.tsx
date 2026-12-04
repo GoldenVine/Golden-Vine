@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { jsPDF } from "jspdf";
 import { Seo } from "@/components/Seo";
+import { useNoAutofill } from "@/lib/noAutofill";
 import { awardPoints, readStaffPin, rewardsRequest, type Member as RewardsMember } from "@/lib/rewards";
 
 type Step = 0 | 1 | 2 | 3;
@@ -978,7 +979,7 @@ function PurchaseOnly() {
       </div>
       <div className="ns-card ns-card-pad"><div className="ns-grid ns-grid-2">
         <div className="ns-field ns-field-wide"><FieldLabel htmlFor="purchaseName">Full name</FieldLabel><input className="ns-input" id="purchaseName" value={name} onChange={(event) => setName(event.target.value)} aria-invalid={Boolean(errors.name)} /><ErrorText message={errors.name} /></div>
-        <div className="ns-field"><FieldLabel htmlFor="purchaseEmail">Email</FieldLabel><input className="ns-input" id="purchaseEmail" type="email" inputMode="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} aria-invalid={Boolean(errors.email)} /><ErrorText message={errors.email} /></div>
+        <div className="ns-field"><FieldLabel htmlFor="purchaseEmail">Email</FieldLabel><input className="ns-input" id="purchaseEmail" type="email" inputMode="email" value={email} onChange={(event) => setEmail(event.target.value)} aria-invalid={Boolean(errors.email)} /><ErrorText message={errors.email} /></div>
       </div></div>
       <div className={`ns-card ns-card-pad ns-practitioner-card ${amountLocked ? "is-locked" : ""}`}>
         <div className="ns-practitioner-card-heading"><div><p className="ns-kicker ns-kicker-small">Studio only</p><h3 className="ns-policy-title">Amount spent today</h3><p className="ns-policy-copy">Enter what was paid, then lock it before handing the iPad over.</p></div>
@@ -994,6 +995,7 @@ function PurchaseOnly() {
 }
 
 export function Consent() {
+  useNoAutofill();
   const [step, setStep] = useState<Step>(0);
   const [formType, setFormType] = useState<FormType>(readInitialFormType);
   const [mode, setMode] = useState<"consent" | "purchase">(readInitialMode);

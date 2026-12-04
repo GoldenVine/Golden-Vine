@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { AlertCircle, ArrowLeft, Check, LockKeyhole, Search } from "lucide-react";
 import { Seo } from "@/components/Seo";
+import { useNoAutofill } from "@/lib/noAutofill";
 import { RewardsError, readStaffPin, rewardsRequest, saveStaffPin, type Member, type RewardTier } from "@/lib/rewards";
 
 // Staff-only page for Golden Vine Rewards: find a member, redeem rewards,
@@ -161,6 +162,7 @@ function MemberPanel({ member, tiers, rules, onChanged, onRemoved, onBack }: {
 }
 
 export function Rewards() {
+  useNoAutofill();
   const [pin, setPin] = useState(readStaffPin);
   const [members, setMembers] = useState<Member[]>([]);
   const [tiers, setTiers] = useState<RewardTier[]>([]);

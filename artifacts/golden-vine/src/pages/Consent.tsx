@@ -16,6 +16,7 @@ import {
   Download,
   Eye,
   FileCheck2,
+  Gift,
   LockKeyhole,
   Paperclip,
   RotateCcw,
@@ -863,6 +864,53 @@ const REWARD_TITLES: Record<string, string> = {
 };
 const rewardTitles = (member: RewardsMember) => member.available.map((id) => REWARD_TITLES[id] || id);
 
+const STAFF_CODE = "1111";
+
+// Big, hard-to-miss panel shown when a client has a reward to claim.
+function RewardNotice({ member, earned }: { member: RewardsMember; earned: number }) {
+  const titles = rewardTitles(member);
+  if (!titles.length) {
+    return <div className="ns-points-summary" role="status">
+      <p><strong>{earned} points added</strong> · balance {member.points} points</p>
+      {member.next ? <p>{member.next.points - member.points} more points for {member.next.title.toLowerCase()}.</p> : null}
+    </div>;
+  }
+  return <div className="ns-reward-ready" role="status">
+    <Gift className="ns-reward-ready-icon" size={56} strokeWidth={1.6} aria-hidden="true" />
+    <p className="ns-reward-ready-kicker">You have a reward to claim!</p>
+    <p className="ns-reward-ready-points">{earned} points added today · balance {member.points} points</p>
+    <ul>{titles.map((title) => <li key={title}>{title}</li>)}</ul>
+    <p className="ns-reward-ready-note">{titles.length > 1 ? "Choose one and ask a member of our team to use it" : "Ask a member of our team to use it"}, today or on your next visit. Rewards can’t be used on SALE items.</p>
+  </div>;
+}
+
+// A button that only works after a staff member types the studio code, so
+// clients can't start another form or purchase themselves.
+function StaffGate({ label, onUnlock }: { label: string; onUnlock: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [code, setCode] = useState("");
+  const [error, setError] = useState("");
+  const confirm = (event: FormEvent) => {
+    event.preventDefault();
+    if (code !== STAFF_CODE) {
+      setError("That code isn’t right.");
+      setCode("");
+      return;
+    }
+    setOpen(false);
+    setCode("");
+    setError("");
+    onUnlock();
+  };
+  if (!open) return <button type="button" className="ns-button ns-button-primary ns-new-form" onClick={() => setOpen(true)}><LockKeyhole size={15} /> {label}</button>;
+  return <form className="ns-staff-gate" onSubmit={confirm}>
+    <label className="ns-label" htmlFor="staff-code">Staff code</label>
+    <input className="ns-input" id="staff-code" type="password" inputMode="numeric" autoComplete="off" autoFocus value={code} onChange={(event) => { setCode(event.target.value.replace(/[^0-9]/g, "")); setError(""); }} maxLength={8} />
+    {error ? <p className="ns-error" role="alert">{error}</p> : null}
+    <div className="ns-staff-gate-buttons"><button type="button" className="ns-button ns-button-quiet" onClick={() => { setOpen(false); setCode(""); setError(""); }}>Cancel</button><button type="submit" className="ns-button ns-button-primary">{label} <ArrowRight size={15} /></button></div>
+  </form>;
+}
+
 // "Purchase only": adds points for a jewellery purchase with no consent form.
 function PurchaseOnly() {
   const [name, setName] = useState("");
@@ -908,15 +956,14 @@ function PurchaseOnly() {
   };
 
   if (result) {
-    const ready = result.member.available.length;
     return <section className="ns-success ns-purchase-done" aria-live="polite">
       <div className="ns-success-mark"><Check size={31} strokeWidth={2.3} /></div>
       <p className="ns-kicker">Golden Vine Rewards</p>
       <h2 className="ns-success-title">{result.earned} points added.</h2>
       <p className="ns-success-copy">{result.member.name || result.member.email} now has <strong>{result.member.points} points</strong>.</p>
-      {ready ? <div className="ns-reward-ready" role="status"><p className="ns-reward-ready-kicker">You have a reward to claim!</p><ul>{rewardTitles(result.member).map((title) => <li key={title}>{title}</li>)}</ul><p className="ns-reward-ready-note">{result.member.available.length > 1 ? "Choose one and ask a member of our team to use it" : "Ask a member of our team to use it"}, today or on your next visit. Rewards can’t be used on SALE items.</p></div> : result.member.next ? <p className="ns-confirmation-note">{result.member.next.points - result.member.points} more points for {result.member.next.title.toLowerCase()}.</p> : null}
+      <RewardNotice member={result.member} earned={result.earned} />
       <p className="ns-privacy">{result.emailed ? `Their points balance has been emailed to ${result.member.email}.` : "The points email didn’t send, but the points are saved."}</p>
-      <button type="button" className="ns-button ns-button-primary ns-new-form" onClick={reset}>Add another purchase <ArrowRight size={15} /></button>
+      <StaffGate label="Add another purchase" onUnlock={reset} />
     </section>;
   }
 
@@ -959,6 +1006,7 @@ export function Consent() {
   const [submitted, setSubmitted] = useState(false);
   const [emailStatus, setEmailStatus] = useState<"sent" | "unconfigured" | "failed" | null>(null);
   const [archiveStatus, setArchiveStatus] = useState<"sent" | "unconfigured" | "failed" | null>(null);
+  const [rewardsResult, setRewardsResult] = useState<{ member: RewardsMember; earned: number } | null>(null);
   const [confirmationCode, setConfirmationCode] = useState("");
   const [fileError, setFileError] = useState("");
   const [isPractitionerLocked, setIsPractitionerLocked] = useState(false);
@@ -989,6 +1037,7 @@ export function Consent() {
     setSubmitError("");
     setIsSubmitting(false);
     setEmailStatus(null);
+    setRewardsResult(null);
     setArchiveStatus(null);
     setConfirmationCode("");
     setFileError("");
@@ -1175,6 +1224,7 @@ export function Consent() {
        if (formType === "piercing" && values.rewardsOptIn) {
          const result = await awardPoints({ email: values.email.trim(), name: values.fullName.trim(), amount: Number(values.piercingPrice) || 0, note: `Piercing: ${values.piercingArea}`.slice(0, 120) });
          rewardsNote = result.note;
+         if (result.ok) setRewardsResult({ member: result.member, earned: result.earned });
        }
        try {
          setEmailStatus(await sendClientConfirmation(values, formType));
@@ -1198,6 +1248,7 @@ export function Consent() {
     {submitted ? <main className="ns-main"><section className="ns-success" aria-live="polite">
       <div className="ns-success-mark"><Check size={31} strokeWidth={2.3} /></div><p className="ns-kicker">Received by Golden Vine</p><h1 className="ns-success-title">You’re all set.</h1>
        <p className="ns-success-copy">Thank you for taking the time to share this with us. Your consent form has been securely received by the studio team, and we’ll talk through everything again when you arrive.</p>
+      {rewardsResult ? <RewardNotice member={rewardsResult.member} earned={rewardsResult.earned} /> : null}
       {emailStatus === "sent" ? <p className="ns-confirmation-note">A confirmation copy has also been sent to {values.email}.</p> : null}
       {emailStatus === "unconfigured" ? <p className="ns-confirmation-note">Your form is safely with the studio. We’ll confirm any appointment details with you directly.</p> : null}
       {emailStatus === "failed" ? <p className="ns-confirmation-note">Your form is safely with the studio. We’ll confirm any appointment details with you directly.</p> : null}
@@ -1205,7 +1256,7 @@ export function Consent() {
       {archiveStatus === "sent" ? <p className="ns-privacy">Studio copy saved.</p> : null}
       {archiveStatus === "failed" || archiveStatus === "unconfigured" ? <p className="ns-privacy">Studio note: the emailed copy didn’t go through.{" "}
         <button type="button" className="underline font-semibold" onClick={() => void downloadConsentCopy(values, signature, idFiles, formType).catch((error) => console.error("The consent copy could not be downloaded.", error))}>Download a copy instead</button></p> : null}
-      <button type="button" className="ns-button ns-button-primary ns-new-form" onClick={startNewForm}>Start a new consent form <ArrowRight size={15} /></button>
+      <StaffGate label="Start a new consent form" onUnlock={startNewForm} />
     </section></main> : <main className="ns-main">
       <section className="ns-intro"><div className="ns-intro-art" aria-hidden="true"><img src={asset("images/gv-app-logo.webp")} alt="" /><span className="ns-intro-art-line" /></div><p className="ns-kicker">Before your appointment</p><h1 className="ns-title">A little care before we begin.</h1><p className="ns-intro-copy">{mode === "purchase" ? "Earning points on a purchase? Fill in your details below and we’ll add them to your Golden Vine Rewards balance." : FORM_CONFIG[formType].intro}</p>
         {mode === "purchase" ? <><FormSwitch active="purchase" onSwitch={switchMode} /><p className="ns-form-switch-note">You’re adding a purchase to Golden Vine Rewards.</p></> : step === 0 ? <><FormSwitch active={formType} onSwitch={switchMode} /><p className="ns-form-switch-note">You’re filling in the {FORM_CONFIG[formType].title.toLowerCase()}.</p></> : <p className="ns-form-switch-note">{FORM_CONFIG[formType].title}</p>}</section>

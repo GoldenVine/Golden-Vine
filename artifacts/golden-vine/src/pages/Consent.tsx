@@ -16,6 +16,7 @@ import {
   Download,
   Eye,
   FileCheck2,
+  Gift,
   LockKeyhole,
   Paperclip,
   RotateCcw,
@@ -27,6 +28,8 @@ import {
 } from "lucide-react";
 import { jsPDF } from "jspdf";
 import { Seo } from "@/components/Seo";
+import { useNoAutofill } from "@/lib/noAutofill";
+import { awardPoints, readStaffPin, rewardsRequest, type Member as RewardsMember } from "@/lib/rewards";
 
 type Step = 0 | 1 | 2 | 3;
 type FormType = "piercing" | "tattoo";
@@ -45,6 +48,8 @@ type FormValues = {
   piercingArea: string;
   tattooDesign: string;
   tattooPrice: string;
+  piercingPrice: string;
+  rewardsOptIn: boolean;
   tattooPriceConfirmed: boolean;
   legalAgeDeclaration: boolean;
   guardianName: string;
@@ -100,6 +105,8 @@ const initialValues: FormValues = {
   piercingArea: "",
   tattooDesign: "",
   tattooPrice: "",
+  piercingPrice: "",
+  rewardsOptIn: false,
   tattooPriceConfirmed: false,
   legalAgeDeclaration: false,
   guardianName: "",
@@ -241,7 +248,7 @@ const FORM_CONFIG = {
 // Fields that only belong to one form, so they are left out of the other
 // form's Netlify submission.
 const FORM_ONLY_FIELDS: Record<FormType, Array<keyof FormValues>> = {
-  piercing: ["piercingArea", "guardianName", "guardianRelationship", "guardianPhone", "guardianEmail", "chlorhexidine", "iodine", "aluminium", "downsizing"],
+  piercing: ["piercingArea", "piercingPrice", "rewardsOptIn", "guardianName", "guardianRelationship", "guardianPhone", "guardianEmail", "chlorhexidine", "iodine", "aluminium", "downsizing"],
   tattoo: ["tattooDesign", "tattooPrice", "tattooPriceConfirmed", "bloodThinners", "skinCondition", "skinMedication", "inkAllergy", "adhesiveAllergy", "ointmentAllergy", "designApproval", "healingResults"],
 };
 
@@ -260,6 +267,16 @@ function isUnderTattooAge(formType: FormType, dateOfBirth: string) {
   const age = getAge(dateOfBirth);
   return formType === "tattoo" && age !== null && age < FORM_CONFIG.tattoo.minimumAge;
 }
+
+function readInitialMode(): "consent" | "purchase" {
+  try {
+    return new URLSearchParams(window.location.search).get("form") === "purchase" ? "purchase" : "consent";
+  } catch {
+    return "consent";
+  }
+}
+
+const REWARDS_OPT_IN = "Yes, I’d like to join Golden Vine Rewards and earn 1 point for every £1 I spend.";
 
 function readInitialFormType(): FormType {
   try {
@@ -478,6 +495,10 @@ function DetailsStep({
   return <section className="ns-section" aria-labelledby="details-heading">
     <SectionHeading index="01 / 04" title="Let’s start with you." />
     <p className="ns-section-intro" id="details-heading">The practical details let us greet you properly and keep in touch if anything changes before your visit.</p>
+    {formType === "piercing" ? <div className="ns-card ns-card-pad ns-rewards-card">
+      <p className="ns-kicker ns-kicker-small">Golden Vine Rewards</p>
+      <label className="ns-checkline"><input type="checkbox" name="rewardsOptIn" value="Yes" checked={values.rewardsOptIn} onChange={(event) => updateValue("rewardsOptIn", event.target.checked)} /><span><strong>{REWARDS_OPT_IN}</strong> Optional: leave this unticked if you’re not interested. Members get their points balance by email and can use rewards from 150 points. See our <a href="/privacy" target="_blank" rel="noreferrer" className="underline">privacy notice</a>.</span></label>
+    </div> : null}
     <div className="ns-card ns-card-pad">
       <fieldset className="ns-fieldset"><legend className="ns-legend">How did you hear about us?</legend><div className="ns-referral">
         {referralOptions.map((option) => <label className="ns-checkline" key={option}><input type="checkbox" name="referrals" value={option} checked={values.referrals.includes(option)} onChange={() => toggleReferral(option)} /><span>{option}</span></label>)}
@@ -491,8 +512,9 @@ function DetailsStep({
         <div className="ns-field"><FieldLabel htmlFor="practitioner">Practitioner</FieldLabel><select className="ns-select" id="practitioner" name="practitioner" value={values.practitioner} onChange={(event) => updateValue("practitioner", event.target.value)} disabled={isPractitionerLocked} aria-invalid={Boolean(errors.practitioner)}>{config.practitioners.map((name) => <option key={name}>{name}</option>)}</select><ErrorText message={errors.practitioner} /></div>
         {values.practitioner === config.guestOption ? <div className="ns-field"><FieldLabel htmlFor="guestPractitionerName">{config.guestOption}’s name</FieldLabel><input className="ns-input" id="guestPractitionerName" name="guestPractitionerName" value={values.guestPractitionerName} onChange={(event) => updateValue("guestPractitionerName", event.target.value)} placeholder="Enter their full name" disabled={isPractitionerLocked} aria-invalid={Boolean(errors.guestPractitionerName)} /><ErrorText message={errors.guestPractitionerName} /></div> : null}
         <div className="ns-field"><FieldLabel htmlFor={areaKey}>{config.areaLabel}</FieldLabel><input className="ns-input" id={areaKey} name={areaKey} value={values[areaKey]} onChange={(event) => updateValue(areaKey, event.target.value)} placeholder={config.areaPlaceholder} disabled={isPractitionerLocked} aria-invalid={Boolean(errors[areaKey])} /><ErrorText message={errors[areaKey]} /></div>
+        {formType === "piercing" ? <div className="ns-field"><FieldLabel htmlFor="piercingPrice">Price for today</FieldLabel><div className="ns-price-input"><span aria-hidden="true">£</span><input className="ns-input" id="piercingPrice" name="piercingPrice" inputMode="numeric" value={values.piercingPrice} onChange={(event) => updateValue("piercingPrice", event.target.value.replace(/[^0-9]/g, ""))} placeholder="e.g. 45" disabled={isPractitionerLocked} aria-invalid={Boolean(errors.piercingPrice)} /></div><ErrorText message={errors.piercingPrice} /></div> : null}
       </div>
-      {isPractitionerLocked ? <p className="ns-lock-note"><LockKeyhole size={13} /> Practitioner and {config.areaLabel.toLowerCase()} are locked in. Tap the button to edit them.</p> : null}
+      {isPractitionerLocked ? <p className="ns-lock-note"><LockKeyhole size={13} /> Practitioner{formType === "piercing" ? ", piercing and price" : ` and ${config.areaLabel.toLowerCase()}`} are locked in. Tap the button to edit them.</p> : null}
     </div>
     <div className="ns-card ns-card-pad"><div className="ns-grid ns-grid-2">
       <div className="ns-field ns-field-wide"><FieldLabel htmlFor="fullName">Full name</FieldLabel><input className="ns-input" id="fullName" name="fullName" value={values.fullName} onChange={(event) => updateValue("fullName", event.target.value)} placeholder="As shown on your ID" aria-invalid={Boolean(errors.fullName)} /><ErrorText message={errors.fullName} /></div>
@@ -590,7 +612,7 @@ function ReviewStep({
   const config = FORM_CONFIG[formType];
   const rows = [
     ["Consent form", config.label], ["Name", values.fullName], ["Address", `${values.address} · ${values.postcode}`], ["Contact", `${values.email}${values.phone ? ` · ${values.phone}` : ""}`],
-    ["Practitioner", practitionerLabel(values, formType)], [config.areaLabel, values[config.areaKey]], ...(formType === "tattoo" ? [["Price for today’s session (entered by client)", formatPrice(values.tattooPrice)], ["Price confirmed by client", values.tattooPriceConfirmed ? "Yes" : "No"]] : []),
+    ["Practitioner", practitionerLabel(values, formType)], [config.areaLabel, values[config.areaKey]], ...(formType === "tattoo" ? [["Price for today’s session (entered by client)", formatPrice(values.tattooPrice)], ["Price confirmed by client", values.tattooPriceConfirmed ? "Yes" : "No"]] : [["Price for today", formatPrice(values.piercingPrice)], ["Golden Vine Rewards", values.rewardsOptIn ? "Joining / earning points" : "Not joining"]]),
     ...(formType === "piercing" ? [["Guardian", values.guardianName ? `${values.guardianName} · ${values.guardianRelationship}` : "Not required"]] : []), ["Health screening", `Complete — answers shared with your ${config.practitionerNoun}`],
     ["Photography", values.photography || "Not chosen"], ["Signature", signature ? "Captured" : "Missing"], ["Photo ID", idFiles.length ? `${idFiles.length} photo${idFiles.length === 1 ? "" : "s"} attached` : "Not provided (optional)"],
   ];
@@ -645,7 +667,7 @@ function fileToPdfImage(file: File) {
   });
 }
 
-async function createConsentPdf(values: FormValues, signature: string, idFiles: IdFile[], formType: FormType) {
+async function createConsentPdf(values: FormValues, signature: string, idFiles: IdFile[], formType: FormType, rewardsNote = "") {
   const config = FORM_CONFIG[formType];
   const doc = new jsPDF({ unit: "pt", format: "a4" });
   const pageWidth = doc.internal.pageSize.getWidth();
@@ -716,6 +738,9 @@ async function createConsentPdf(values: FormValues, signature: string, idFiles: 
   if (formType === "tattoo") {
     addField("Price for today’s session (entered by client)", formatPrice(values.tattooPrice));
     addField("Price confirmation", values.tattooPriceConfirmed ? `Confirmed: ${PRICE_CONFIRMATION}` : "Not confirmed");
+  } else {
+    addField("Price for today (entered by studio)", formatPrice(values.piercingPrice));
+    addField("Golden Vine Rewards", values.rewardsOptIn ? `Opted in: ${REWARDS_OPT_IN}${rewardsNote ? ` ${rewardsNote}` : ""}` : "Not joining");
   }
   addField("How you heard about us", values.referrals.length ? values.referrals.join(", ") : "Not provided");
   addField("Age declaration", values.legalAgeDeclaration ? `Confirmed: ${config.ageDeclarationText}` : "Not confirmed");
@@ -789,7 +814,7 @@ async function downloadConsentCopy(values: FormValues, signature: string, idFile
 
 // Emails the finished PDF to the studio's storage inbox (see
 // netlify/functions/consent-archive.ts). formType picks the email subject.
-async function emailStudioCopy(pdf: { blob: Blob; name: string }, values: FormValues, formType: FormType) {
+async function emailStudioCopy(pdf: { blob: Blob; name: string }, values: FormValues, formType: FormType, rewardsNote = "") {
   const pdfBase64 = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error("The studio copy could not be prepared."));
@@ -804,6 +829,8 @@ async function emailStudioCopy(pdf: { blob: Blob; name: string }, values: FormVa
       clientName: values.fullName.trim(),
       submittedAt: new Date().toLocaleString("en-GB", { timeZone: "Europe/London" }),
       fileName: pdf.name,
+      clientEmail: formType === "piercing" && values.rewardsOptIn ? values.email.trim() : undefined,
+      rewardsNote: rewardsNote || undefined,
       pdfBase64,
     }),
   });
@@ -818,16 +845,160 @@ async function sendClientConfirmation(values: FormValues, formType: FormType) {
   const response = await fetch("/.netlify/functions/send-aftercare", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ formType, email: values.email.trim(), name: values.fullName.trim() }),
+    body: JSON.stringify({ formType, email: values.email.trim(), name: values.fullName.trim(), rewards: formType === "piercing" && values.rewardsOptIn }),
   });
   if (response.status === 503) return "unconfigured" as const;
   if (!response.ok) throw new Error(`Aftercare email failed (${response.status})`);
   return "sent" as const;
 }
 
+function FormSwitch({ active, onSwitch }: { active: FormType | "purchase"; onSwitch: (next: FormType | "purchase") => void }) {
+  const options: Array<[FormType | "purchase", string]> = [["piercing", "Piercing"], ["tattoo", "Tattoo"], ["purchase", "Purchase only"]];
+  return <div className="ns-form-switch ns-form-switch-3" role="group" aria-label="Choose your form">{options.map(([type, label]) => <button key={type} type="button" className={`ns-form-switch-button ${active === type ? "is-active" : ""}`} aria-pressed={active === type} onClick={() => onSwitch(type)}>{label}</button>)}</div>;
+}
+
+const REWARD_TITLES: Record<string, string> = {
+  "shorter-bar": "Free shorter bar",
+  "30-off": "£30 off",
+  "gold-15": "15% off a gold piece (up to £90)",
+  "gold-30": "30% off a gold piece (up to £200)",
+};
+const rewardTitles = (member: RewardsMember) => member.available.map((id) => REWARD_TITLES[id] || id);
+
+const STAFF_CODE = "1111";
+
+// Big, hard-to-miss panel shown when a client has a reward to claim.
+function RewardNotice({ member, earned }: { member: RewardsMember; earned: number }) {
+  const titles = rewardTitles(member);
+  if (!titles.length) {
+    return <div className="ns-points-summary" role="status">
+      <p><strong>{earned} points added</strong> · balance {member.points} points</p>
+      {member.next ? <p>{member.next.points - member.points} more points for {member.next.title.toLowerCase()}.</p> : null}
+    </div>;
+  }
+  return <div className="ns-reward-ready" role="status">
+    <Gift className="ns-reward-ready-icon" size={56} strokeWidth={1.6} aria-hidden="true" />
+    <p className="ns-reward-ready-kicker">You have a reward to claim!</p>
+    <p className="ns-reward-ready-points">{earned} points added today · balance {member.points} points</p>
+    <ul>{titles.map((title) => <li key={title}>{title}</li>)}</ul>
+    <p className="ns-reward-ready-note">{titles.length > 1 ? "Choose one and ask a member of our team to use it" : "Ask a member of our team to use it"}, today or on your next visit. Rewards can’t be used on SALE items.</p>
+  </div>;
+}
+
+// A button that only works after a staff member types the studio code, so
+// clients can't start another form or purchase themselves.
+function StaffGate({ label, onUnlock, small = false }: { label: string; onUnlock: () => void; small?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [code, setCode] = useState("");
+  const [error, setError] = useState("");
+  const confirm = (event: FormEvent) => {
+    event.preventDefault();
+    if (code !== STAFF_CODE) {
+      setError("That code isn’t right.");
+      setCode("");
+      return;
+    }
+    setOpen(false);
+    setCode("");
+    setError("");
+    onUnlock();
+  };
+  if (!open) return <button type="button" className={small ? "ns-staff-link" : "ns-button ns-button-primary ns-new-form"} onClick={() => setOpen(true)}><LockKeyhole size={small ? 13 : 15} /> {label}</button>;
+  return <form className={`ns-staff-gate ${small ? "is-small" : ""}`} onSubmit={confirm}>
+    <label className="ns-label" htmlFor="staff-code">Staff code</label>
+    <input className="ns-input" id="staff-code" type="password" inputMode="numeric" autoComplete="off" autoFocus value={code} onChange={(event) => { setCode(event.target.value.replace(/[^0-9]/g, "")); setError(""); }} maxLength={8} />
+    {error ? <p className="ns-error" role="alert">{error}</p> : null}
+    <div className="ns-staff-gate-buttons"><button type="button" className="ns-button ns-button-quiet" onClick={() => { setOpen(false); setCode(""); setError(""); }}>Cancel</button><button type="submit" className="ns-button ns-button-primary">{label} <ArrowRight size={15} /></button></div>
+  </form>;
+}
+
+// "Purchase only": adds points for a jewellery purchase with no consent form.
+function PurchaseOnly() {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [amount, setAmount] = useState("");
+  const [optIn, setOptIn] = useState(false);
+  const [amountLocked, setAmountLocked] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState<{ member: RewardsMember; earned: number; emailed: boolean } | null>(null);
+  const signedIn = Boolean(readStaffPin());
+
+  const reset = () => { setName(""); setEmail(""); setAmount(""); setOptIn(false); setAmountLocked(false); setErrors({}); setError(""); setResult(null); window.scrollTo({ top: 0 }); };
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    const next: Record<string, string> = {};
+    if (!name.trim()) next.name = "Please enter your full name.";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) next.email = "Please enter a valid email address.";
+    if (!/^\d+$/.test(amount) || Number(amount) <= 0) next.amount = "Please enter the amount spent in pounds, e.g. 60.";
+    else if (!amountLocked) next.amount = "Please lock the amount before adding points.";
+    if (!optIn) next.optIn = "Please tick to join Golden Vine Rewards.";
+    setErrors(next);
+    if (Object.keys(next).length) return;
+    setBusy(true);
+    setError("");
+    try {
+      const award = await rewardsRequest<{ member: RewardsMember; earned: number }>("award", { email: email.trim(), name: name.trim(), amount: Number(amount), note: "Purchase only" });
+      let emailed = false;
+      try {
+        const response = await fetch("/.netlify/functions/send-aftercare", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ formType: "purchase", email: email.trim(), name: name.trim() }) });
+        emailed = response.ok;
+      } catch {
+        emailed = false;
+      }
+      setResult({ member: award.member, earned: award.earned, emailed });
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "The points could not be added.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (result) {
+    return <section className="ns-success ns-purchase-done" aria-live="polite">
+      <div className="ns-success-mark"><Check size={31} strokeWidth={2.3} /></div>
+      <p className="ns-kicker">Golden Vine Rewards</p>
+      <h2 className="ns-success-title">{result.earned} points added.</h2>
+      <p className="ns-success-copy">{result.member.name || result.member.email} now has <strong>{result.member.points} points</strong>.</p>
+      <RewardNotice member={result.member} earned={result.earned} />
+      <p className="ns-privacy">{result.emailed ? `Their points balance has been emailed to ${result.member.email}.` : "The points email didn’t send, but the points are saved."}</p>
+      <StaffGate label="Add another purchase" onUnlock={reset} />
+    </section>;
+  }
+
+  return <form className="ns-flow ns-purchase" onSubmit={submit} noValidate>
+    <section className="ns-section">
+      <SectionHeading index="Rewards" title="Earn points on your purchase." />
+      <p className="ns-section-intro">For jewellery or aftercare bought without a consent form. You earn 1 point for every £1 you spend.</p>
+      {!signedIn ? <div className="ns-submit-error" role="alert"><AlertCircle size={17} />This iPad isn’t signed in to Golden Vine Rewards. A staff member needs to sign in on the staff rewards page first.</div> : null}
+      <div className="ns-card ns-card-pad ns-rewards-card">
+        <label className="ns-checkline"><input type="checkbox" checked={optIn} onChange={(event) => setOptIn(event.target.checked)} aria-invalid={Boolean(errors.optIn)} /><span><strong>{REWARDS_OPT_IN}</strong> Members get their points balance by email. See our <a href="/privacy" target="_blank" rel="noreferrer" className="underline">privacy notice</a>.</span></label>
+        <ErrorText message={errors.optIn} />
+      </div>
+      <div className="ns-card ns-card-pad"><div className="ns-grid ns-grid-2">
+        <div className="ns-field ns-field-wide"><FieldLabel htmlFor="purchaseName">Full name</FieldLabel><input className="ns-input" id="purchaseName" value={name} onChange={(event) => setName(event.target.value)} aria-invalid={Boolean(errors.name)} /><ErrorText message={errors.name} /></div>
+        <div className="ns-field"><FieldLabel htmlFor="purchaseEmail">Email</FieldLabel><input className="ns-input" id="purchaseEmail" type="email" inputMode="email" value={email} onChange={(event) => setEmail(event.target.value)} aria-invalid={Boolean(errors.email)} /><ErrorText message={errors.email} /></div>
+      </div></div>
+      <div className={`ns-card ns-card-pad ns-practitioner-card ${amountLocked ? "is-locked" : ""}`}>
+        <div className="ns-practitioner-card-heading"><div><p className="ns-kicker ns-kicker-small">Studio only</p><h3 className="ns-policy-title">Amount spent today</h3><p className="ns-policy-copy">Enter what was paid, then lock it before handing the iPad over.</p></div>
+          <button type="button" className={`ns-lock-button ${amountLocked ? "is-locked" : ""}`} onClick={() => { if (!amountLocked && !/^\d+$/.test(amount)) { setErrors((current) => ({ ...current, amount: "Please enter the amount spent in pounds, e.g. 60." })); return; } setAmountLocked(!amountLocked); setErrors((current) => ({ ...current, amount: "" })); }} aria-pressed={amountLocked}>{amountLocked ? <LockKeyhole size={16} /> : <UnlockKeyhole size={16} />}<span>{amountLocked ? "Amount locked" : "Lock amount"}</span></button>
+        </div>
+        <div className="ns-field"><FieldLabel htmlFor="purchaseAmount">Amount spent</FieldLabel><div className="ns-price-input"><span aria-hidden="true">£</span><input className="ns-input" id="purchaseAmount" inputMode="numeric" value={amount} onChange={(event) => setAmount(event.target.value.replace(/[^0-9]/g, ""))} placeholder="e.g. 60" disabled={amountLocked} aria-invalid={Boolean(errors.amount)} /></div><ErrorText message={errors.amount} /></div>
+        {amountLocked ? <p className="ns-lock-note"><LockKeyhole size={13} /> The amount is locked in. Tap the button to edit it.</p> : null}
+      </div>
+      {error ? <div className="ns-submit-error" role="alert"><AlertCircle size={17} />{error}</div> : null}
+      <div className="ns-actions"><div className="ns-actions-note"><LockKeyhole size={14} /> Only the studio can add points</div><div className="ns-button-row"><span /><button className="ns-button ns-button-primary" type="submit" disabled={busy || !signedIn}>{busy ? "Adding points…" : "Add points"}{!busy ? <Check size={15} /> : null}</button></div></div>
+    </section>
+  </form>;
+}
+
 export function Consent() {
+  useNoAutofill();
   const [step, setStep] = useState<Step>(0);
   const [formType, setFormType] = useState<FormType>(readInitialFormType);
+  const [mode, setMode] = useState<"consent" | "purchase">(readInitialMode);
   const [values, setValues] = useState<FormValues>(() => ({ ...initialValues, practitioner: FORM_CONFIG[readInitialFormType()].practitioners[0] }));
   const [signature, setSignature] = useState("");
   const [idFiles, setIdFiles] = useState<IdFile[]>([]);
@@ -837,6 +1008,7 @@ export function Consent() {
   const [submitted, setSubmitted] = useState(false);
   const [emailStatus, setEmailStatus] = useState<"sent" | "unconfigured" | "failed" | null>(null);
   const [archiveStatus, setArchiveStatus] = useState<"sent" | "unconfigured" | "failed" | null>(null);
+  const [rewardsResult, setRewardsResult] = useState<{ member: RewardsMember; earned: number } | null>(null);
   const [confirmationCode, setConfirmationCode] = useState("");
   const [fileError, setFileError] = useState("");
   const [isPractitionerLocked, setIsPractitionerLocked] = useState(false);
@@ -859,6 +1031,7 @@ export function Consent() {
   const startNewForm = () => {
     const type = readInitialFormType();
     setFormType(type);
+    setMode(readInitialMode());
     setValues({ ...initialValues, practitioner: FORM_CONFIG[type].practitioners[0] });
     setSignature("");
     setIdFiles([]);
@@ -866,6 +1039,7 @@ export function Consent() {
     setSubmitError("");
     setIsSubmitting(false);
     setEmailStatus(null);
+    setRewardsResult(null);
     setArchiveStatus(null);
     setConfirmationCode("");
     setFileError("");
@@ -883,17 +1057,17 @@ export function Consent() {
   };
   // Emails the PDF to the studio inbox. If that fails, the success screen
   // offers a manual download as a fallback.
-  const sendStudioCopy = async () => {
+  const sendStudioCopy = async (rewardsNote = "") => {
     let pdf: { blob: Blob; name: string };
     try {
-      pdf = await createConsentPdf(values, signature, idFiles, formType);
+      pdf = await createConsentPdf(values, signature, idFiles, formType, rewardsNote);
     } catch (error) {
       console.error("The consent copy could not be created.", error);
       setArchiveStatus("failed");
       return;
     }
     try {
-      setArchiveStatus(await emailStudioCopy(pdf, values, formType));
+      setArchiveStatus(await emailStudioCopy(pdf, values, formType, rewardsNote));
     } catch (error) {
       console.error("The studio copy could not be emailed.", error);
       setArchiveStatus("failed");
@@ -909,8 +1083,23 @@ export function Consent() {
       return next;
     });
   };
-  const switchFormType = (next: FormType) => {
-    if (next === formType) return;
+  const switchMode = (next: FormType | "purchase") => {
+    if (next === "purchase") {
+      setMode("purchase");
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set("form", "purchase");
+        window.history.replaceState(null, "", url);
+      } catch {
+        // The address bar simply won't update.
+      }
+      return;
+    }
+    setMode("consent");
+    switchFormType(next, true);
+  };
+  const switchFormType = (next: FormType, force = false) => {
+    if (next === formType && !force) return;
     setFormType(next);
     setValues((current) => ({ ...current, practitioner: FORM_CONFIG[next].practitioners[0], guestPractitionerName: "" }));
     setIsPractitionerLocked(false);
@@ -938,6 +1127,7 @@ export function Consent() {
       if (!values.practitioner) next.practitioner = "Please choose a practitioner.";
       if (values.practitioner === config.guestOption && !values.guestPractitionerName.trim()) next.guestPractitionerName = `Please add the ${config.guestOption.toLowerCase()}’s name.`;
       if (!values[config.areaKey].trim()) next[config.areaKey] = config.areaError;
+      if (formType === "piercing" && !/^\d+$/.test(values.piercingPrice.trim())) next.piercingPrice = "Please enter today’s price in pounds, e.g. 45.";
       if (formType === "tattoo" && !/^\d+$/.test(values.tattooPrice.trim())) next.tattooPrice = "Please enter the price you are paying today, in pounds, e.g. 120.";
       if (formType === "tattoo" && !values.tattooPriceConfirmed) next.tattooPriceConfirmed = "Please confirm this is the price you have agreed to pay.";
       if (!values.legalAgeDeclaration) next.legalAgeDeclaration = "Please confirm your age and signing authority.";
@@ -1031,6 +1221,13 @@ export function Consent() {
       data.forEach((value, key) => { if (typeof value === "string") body.append(key, value); });
       const response = await fetch(formEndpoint, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body });
       if (!response.ok) throw new Error("Netlify could not receive your form. Please try again.");
+       // Golden Vine Rewards: add points before the emails, so both show them.
+       let rewardsNote = "";
+       if (formType === "piercing" && values.rewardsOptIn) {
+         const result = await awardPoints({ email: values.email.trim(), name: values.fullName.trim(), amount: Number(values.piercingPrice) || 0, note: `Piercing: ${values.piercingArea}`.slice(0, 120) });
+         rewardsNote = result.note;
+         if (result.ok) setRewardsResult({ member: result.member, earned: result.earned });
+       }
        try {
          setEmailStatus(await sendClientConfirmation(values, formType));
        } catch (error) {
@@ -1039,7 +1236,7 @@ export function Consent() {
        }
        setSubmitted(true);
        window.scrollTo({ top: 0, behavior: "smooth" });
-       void sendStudioCopy();
+       void sendStudioCopy(rewardsNote);
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : "Something went wrong. Please try again.");
     } finally {
@@ -1053,6 +1250,7 @@ export function Consent() {
     {submitted ? <main className="ns-main"><section className="ns-success" aria-live="polite">
       <div className="ns-success-mark"><Check size={31} strokeWidth={2.3} /></div><p className="ns-kicker">Received by Golden Vine</p><h1 className="ns-success-title">You’re all set.</h1>
        <p className="ns-success-copy">Thank you for taking the time to share this with us. Your consent form has been securely received by the studio team, and we’ll talk through everything again when you arrive.</p>
+      {rewardsResult ? <RewardNotice member={rewardsResult.member} earned={rewardsResult.earned} /> : null}
       {emailStatus === "sent" ? <p className="ns-confirmation-note">A confirmation copy has also been sent to {values.email}.</p> : null}
       {emailStatus === "unconfigured" ? <p className="ns-confirmation-note">Your form is safely with the studio. We’ll confirm any appointment details with you directly.</p> : null}
       {emailStatus === "failed" ? <p className="ns-confirmation-note">Your form is safely with the studio. We’ll confirm any appointment details with you directly.</p> : null}
@@ -1060,11 +1258,12 @@ export function Consent() {
       {archiveStatus === "sent" ? <p className="ns-privacy">Studio copy saved.</p> : null}
       {archiveStatus === "failed" || archiveStatus === "unconfigured" ? <p className="ns-privacy">Studio note: the emailed copy didn’t go through.{" "}
         <button type="button" className="underline font-semibold" onClick={() => void downloadConsentCopy(values, signature, idFiles, formType).catch((error) => console.error("The consent copy could not be downloaded.", error))}>Download a copy instead</button></p> : null}
-      <button type="button" className="ns-button ns-button-primary ns-new-form" onClick={startNewForm}>Start a new consent form <ArrowRight size={15} /></button>
+      <StaffGate label="Start a new consent form" onUnlock={startNewForm} />
     </section></main> : <main className="ns-main">
-      <section className="ns-intro"><div className="ns-intro-art" aria-hidden="true"><img src={asset("images/gv-app-logo.webp")} alt="" /><span className="ns-intro-art-line" /></div><p className="ns-kicker">Before your appointment</p><h1 className="ns-title">A little care before we begin.</h1><p className="ns-intro-copy">{FORM_CONFIG[formType].intro}</p>
-        {step === 0 ? <><div className="ns-form-switch" role="group" aria-label="Choose your consent form">{(["piercing", "tattoo"] as const).map((type) => <button key={type} type="button" className={`ns-form-switch-button ${formType === type ? "is-active" : ""}`} aria-pressed={formType === type} onClick={() => switchFormType(type)}>{FORM_CONFIG[type].label}</button>)}</div><p className="ns-form-switch-note">You’re filling in the {FORM_CONFIG[formType].title.toLowerCase()}.</p></> : <p className="ns-form-switch-note">{FORM_CONFIG[formType].title}</p>}</section>
-      <div className="ns-flow"><Progress step={step} /><form ref={formRef} className="ns-form" name="consent" method="POST" action={formEndpoint} data-netlify="true" onSubmit={submit} noValidate><input type="hidden" name="form-name" value="consent" /><input type="hidden" name="bot-field" value="" aria-hidden="true" />
+      <section className="ns-intro"><div className="ns-intro-art" aria-hidden="true"><img src={asset("images/gv-app-logo.webp")} alt="" /><span className="ns-intro-art-line" /></div><p className="ns-kicker">Before your appointment</p><h1 className="ns-title">A little care before we begin.</h1><p className="ns-intro-copy">{mode === "purchase" ? "Earning points on a purchase? Fill in your details below and we’ll add them to your Golden Vine Rewards balance." : FORM_CONFIG[formType].intro}</p>
+        {mode === "purchase" ? <><FormSwitch active="purchase" onSwitch={switchMode} /><p className="ns-form-switch-note">You’re adding a purchase to Golden Vine Rewards.</p></> : step === 0 ? <><FormSwitch active={formType} onSwitch={switchMode} /><p className="ns-form-switch-note">You’re filling in the {FORM_CONFIG[formType].title.toLowerCase()}.</p></> : <p className="ns-form-switch-note">{FORM_CONFIG[formType].title}</p>}
+        {mode === "purchase" || step === 0 ? <StaffGate small label="Staff: rewards" onUnlock={() => { window.location.href = "/rewards"; }} /> : null}</section>
+      {mode === "purchase" ? <PurchaseOnly /> : <div className="ns-flow"><Progress step={step} /><form ref={formRef} className="ns-form" name="consent" method="POST" action={formEndpoint} data-netlify="true" onSubmit={submit} noValidate><input type="hidden" name="form-name" value="consent" /><input type="hidden" name="bot-field" value="" aria-hidden="true" />
         {step === 0 ? <DetailsStep formType={formType} values={values} errors={errors} toggleReferral={toggleReferral} updateValue={updateValue} isPractitionerLocked={isPractitionerLocked} setIsPractitionerLocked={setIsPractitionerLocked} /> : null}
         {step === 1 ? <HealthStep formType={formType} values={values} errors={errors} updateValue={updateValue} /> : null}
         {step === 2 ? <ConsentStep formType={formType} values={values} errors={errors} updateValue={updateValue} signature={signature} setSignature={setSignature} idFiles={idFiles} fileError={fileError} readFile={readFile} removeFile={removeFile} idInputRef={idInputRef} cameraInputRef={cameraInputRef} /> : null}
@@ -1072,7 +1271,7 @@ export function Consent() {
         {submitError ? <div className="ns-submit-error" role="alert"><AlertCircle size={17} />{submitError}</div> : null}
         <div className="ns-actions"><div className="ns-actions-note"><LockKeyhole size={14} /> Saved only when you submit</div><div className="ns-button-row">{step > 0 ? <button className="ns-button ns-button-quiet" type="button" onClick={() => goToStep((step - 1) as Step)}><ArrowLeft size={15} /> Previous</button> : <span />}{step < 3 ? <button className="ns-button ns-button-primary" type="button" disabled={step === 0 && isUnderTattooAge(formType, values.dateOfBirth)} onClick={() => goToStep((step + 1) as Step)}>Continue <ArrowRight size={15} /></button> : <button className="ns-button ns-button-primary" type="submit" disabled={isSubmitting}>{isSubmitting ? "Sending securely…" : "Submit consent"}{!isSubmitting ? <Check size={15} /> : null}</button>}</div></div>
         <p className="ns-privacy">Privacy note: your details are sent securely to Golden Vine, and your health answers, signature and any ID images go privately to the studio. We keep consent forms for two years; see our <a href="/privacy" target="_blank" rel="noreferrer" className="underline">privacy notice</a>. This form is not medical advice; please speak to a qualified healthcare professional about health concerns.</p>
-      </form></div>
+      </form></div>}
     </main>}
     <footer className="ns-footer">Golden Vine · Consent & client details</footer>
   </div>;

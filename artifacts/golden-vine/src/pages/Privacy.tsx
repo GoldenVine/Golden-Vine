@@ -73,6 +73,24 @@ const SECTIONS: { title: string; body: React.ReactNode }[] = [
     ),
   },
   {
+    title: "Golden Vine Rewards",
+    body: (
+      <>
+        <p>
+          Joining our rewards programme is optional: you join by ticking the box on the consent form or when you
+          buy from us. If you join, we keep your name, email address, your points balance and a record of the
+          amounts you spend and the rewards you use, so we can work out your points and email you your balance.
+          We use this only to run the programme (legal basis: your consent).
+        </p>
+        <p>
+          Your points don’t expire while you keep visiting. If you haven’t visited for two years, your membership
+          and points are deleted. You can leave at any time by emailing us, and we will delete your rewards
+          record.
+        </p>
+      </>
+    ),
+  },
+  {
     title: "How long we keep it",
     body: (
       <p>

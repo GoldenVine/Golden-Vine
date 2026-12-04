@@ -8,6 +8,8 @@
 //
 // Built for more than one form: send formType "piercing" or "tattoo".
 import nodemailer from "nodemailer";
+import { availableRewards } from "../lib/loyalty";
+import { findMember } from "../lib/loyalty-store";
 
 interface HandlerEvent {
   httpMethod: string;
@@ -68,6 +70,8 @@ export const handler = async (event: HandlerEvent): Promise<HandlerResponse> => 
     clientName?: string;
     submittedAt?: string;
     fileName?: string;
+    clientEmail?: string;
+    rewardsNote?: string;
     pdfBase64?: string;
     botField?: string;
   };
@@ -92,14 +96,33 @@ export const handler = async (event: HandlerEvent): Promise<HandlerResponse> => 
     (payload.submittedAt || "").slice(0, 60) ||
     new Date().toLocaleString("en-GB", { timeZone: "Europe/London" });
 
+  // Flag rewards that are ready to use, read from the rewards records.
+  let rewardFlag = "";
+  let rewardText = "";
+  const note = (payload.rewardsNote || "").replace(/[\r\n]+/g, " ").slice(0, 200);
+  if (note) rewardText += `Golden Vine Rewards: ${note}\n\n`;
+  if (payload.clientEmail) {
+    const member = await findMember(event, payload.clientEmail);
+    if (member) {
+      const ready = availableRewards(member.points);
+      rewardText += `Rewards balance: ${member.points} points.\n`;
+      if (ready.length) {
+        rewardFlag = "REWARD AVAILABLE – ";
+        rewardText += `Rewards they can use: ${ready.map((tier) => `${tier.title} (${tier.points} points)`).join(", ")}.\nRedeem on the /rewards page when they use one.\n`;
+      }
+      rewardText += "\n";
+    }
+  }
+  if (note.startsWith("POINTS NOT ADDED")) rewardFlag = "POINTS NOT ADDED – " + rewardFlag;
+
   const transporter = nodemailer.createTransport({ service: "gmail", auth: { user, pass } });
 
   try {
     await transporter.sendMail({
       from: `Golden Vine Consent Forms <${user}>`,
       to,
-      subject: `${formLabel} – ${clientName} – ${submittedAt}`,
-      text: `${formLabel} completed by ${clientName} on ${submittedAt}.\n\nThe completed form is attached as a PDF.`,
+      subject: `${rewardFlag}${formLabel} – ${clientName} – ${submittedAt}`,
+      text: `${formLabel} completed by ${clientName} on ${submittedAt}.\n\n${rewardText}The completed form is attached as a PDF.`,
       attachments: [
         { filename: safeFileName(payload.fileName || "consent-form.pdf"), content: pdf, contentType: "application/pdf" },
       ],

@@ -7,7 +7,9 @@
 //   STUDIO_EMAIL_PASSWORD  that mailbox's password
 //   STUDIO_SMTP_HOST       optional, defaults to smtp.ionos.co.uk
 import nodemailer from "nodemailer";
-import { AFTERCARE_EMAILS } from "../lib/aftercare";
+import { AFTERCARE_EMAILS, REVIEW_BOX_HTML, REVIEW_URL } from "../lib/aftercare";
+import { rewardsEmailBlock } from "../lib/loyalty";
+import { findMember } from "../lib/loyalty-store";
 
 interface HandlerEvent {
   httpMethod: string;
@@ -53,7 +55,7 @@ export const handler = async (event: HandlerEvent): Promise<HandlerResponse> => 
   const host = process.env.STUDIO_SMTP_HOST?.trim() || "smtp.ionos.co.uk";
   if (!from || !pass) return json(503, { error: "Aftercare email is not set up yet" });
 
-  let payload: { formType?: string; email?: string; name?: string; botField?: string };
+  let payload: { formType?: string; email?: string; name?: string; botField?: string; rewards?: boolean };
   try {
     const raw = event.isBase64Encoded ? Buffer.from(event.body || "", "base64").toString("utf8") : event.body || "";
     payload = JSON.parse(raw);
@@ -67,8 +69,30 @@ export const handler = async (event: HandlerEvent): Promise<HandlerResponse> => 
   const to = (payload.email || "").trim();
   if (!EMAIL_PATTERN.test(to) || to.length > 254) return json(400, { error: "Invalid email address" });
 
-  const email = AFTERCARE_EMAILS[payload.formType || "piercing"] || AFTERCARE_EMAILS.piercing;
   const name = (payload.name || "").replace(/[\r\n<>"]/g, "").trim().slice(0, 120);
+
+  // Golden Vine Rewards members get their points in the email. The balance is
+  // read from the rewards records here, never taken from the request.
+  const member = payload.rewards || payload.formType === "purchase" ? await findMember(event, to) : null;
+  const block = member ? rewardsEmailBlock(member) : null;
+  const wrap = (inner: string) =>
+    `<div style="font-family: Georgia, 'Times New Roman', serif; color: #2f3b26; max-width: 600px; margin: 0 auto; line-height: 1.5;">${inner}</div>`;
+
+  let email: { subject: string; html: string; text: string };
+  if (payload.formType === "purchase") {
+    if (!block) return json(404, { error: "Not a rewards member" });
+    const first = name.split(" ")[0];
+    email = {
+      subject: "Your Golden Vine Rewards points",
+      html: wrap(`${REVIEW_BOX_HTML}<p>Thank you for shopping with us${first ? `, ${first}` : ""}. Here's where your Golden Vine Rewards points stand.</p>${block.html}<p>If you have any questions about your points, just reply to this email or pop into the studio.</p><p>Best regards,</p><p>The Golden Vine Team</p>`),
+      text: `Loved your visit? We'd be so grateful if you could take a minute to leave us a review. It really helps a small studio like ours.\nLeave us a Google review: ${REVIEW_URL}\n\nThank you for shopping with us${first ? `, ${first}` : ""}. Here's where your Golden Vine Rewards points stand.\n\n${block.text}\nIf you have any questions about your points, just reply to this email or pop into the studio.\n\nBest regards,\nThe Golden Vine Team\n`,
+    };
+  } else {
+    const base = AFTERCARE_EMAILS[payload.formType || "piercing"] || AFTERCARE_EMAILS.piercing;
+    email = block
+      ? { subject: base.subject, html: wrap(block.html) + base.html, text: `${block.text}\n${base.text}` }
+      : base;
+  }
 
   const transporter = nodemailer.createTransport({ host, port: 465, secure: true, auth: { user: from, pass } });
 

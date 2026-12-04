@@ -325,3 +325,13 @@ export const AFTERCARE_EMAILS: Record<string, AftercareEmail> = {
     text: tattooText,
   },
 };
+
+// The "Loved your visit?" review box used at the top of every client email.
+export const REVIEW_BOX_HTML = `<div style="background: #fffae7; border: 1px solid #c9a84c; border-radius: 10px; padding: 20px; text-align: center; margin-bottom: 24px;">
+    <p style="margin: 0 0 6px; font-size: 18px; font-weight: bold;">Loved your visit?</p>
+    <p style="margin: 0 0 16px;">We'd be so grateful if you could take a minute to leave us a review. It really helps a small studio like ours.</p>
+    <a href="${REVIEW_URL}"
+       style="display: inline-block; background: #526545; color: #ffffff; text-decoration: none; padding: 12px 28px; border-radius: 999px; font-weight: bold;">
+      Leave us a Google review
+    </a>
+  </div>`;

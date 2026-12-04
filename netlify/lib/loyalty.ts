@@ -184,25 +184,93 @@ export function summary(member: Member, recentMinutes = 30) {
 const escapeHtml = (value: string) =>
   value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
+const SERIF = "Georgia, 'Times New Roman', serif";
+const TIER_NOTES: Record<string, string> = {
+  "shorter-bar": "for your piercing",
+  "30-off": "anything in store",
+  "gold-15": "up to £90 off",
+  "gold-30": "up to £200 off",
+};
+const TIER_SHORT: Record<string, string> = {
+  "shorter-bar": "Free shorter bar",
+  "30-off": "£30 off",
+  "gold-15": "15% off gold",
+  "gold-30": "30% off gold",
+};
+
+function tierCell(tier: RewardTier, unlocked: boolean) {
+  const bg = unlocked ? "#e8ece0" : "#fbf8f2";
+  const border = unlocked ? "#b9c6aa" : "#e3d8bf";
+  const badge = unlocked
+    ? `<div style="margin-top:8px;font-family:Arial,sans-serif;font-size:11px;font-weight:bold;letter-spacing:1px;color:#526545;">&#10003; READY TO CLAIM</div>`
+    : "";
+  return `<td width="50%" valign="top" style="padding:6px;">
+      <div style="background:${bg};border:1px solid ${border};border-radius:10px;padding:16px 10px;text-align:center;">
+        <div style="font-family:${SERIF};font-size:34px;font-weight:bold;line-height:1;color:#8a6d36;">${tier.points}</div>
+        <div style="font-family:Arial,sans-serif;font-size:10px;letter-spacing:2px;color:#8b8570;margin-top:3px;">POINTS</div>
+        <div style="font-family:${SERIF};font-size:17px;font-weight:bold;color:#34402b;margin-top:10px;">${escapeHtml(TIER_SHORT[tier.id] ?? tier.title)}</div>
+        <div style="font-family:Arial,sans-serif;font-size:12px;color:#6a705f;margin-top:2px;">${escapeHtml(TIER_NOTES[tier.id] ?? "")}</div>
+        ${badge}
+      </div>
+    </td>`;
+}
+
 export function rewardsEmailBlock(member: Member) {
   const info = summary(member);
   const lines: string[] = [];
   if (info.earnedToday > 0) lines.push(`You earned ${info.earnedToday} points with this visit.`);
   lines.push(`Your balance is ${info.points} points.`);
+  let readyLine = "";
   if (info.available.length) {
     const titles = info.available.map((tier) => tier.title);
-    lines.push(titles.length === 1
-      ? `You have a reward ready to use: ${titles[0]}. Just ask us on your next visit.`
-      : `You have a reward ready to use. Choose from: ${titles.slice(0, -1).join(", ")} or ${titles[titles.length - 1]}. Just ask us on your next visit.`);
+    readyLine = titles.length === 1
+      ? `${titles[0]}. Just ask us on your next visit.`
+      : `Choose from: ${titles.slice(0, -1).join(", ")} or ${titles[titles.length - 1]}. Just ask us on your next visit.`;
+    lines.push(`You have a reward ready to use: ${readyLine}`);
   } else if (info.next) {
     lines.push(`Collect ${info.next.points - info.points} more points for ${info.next.title.toLowerCase()}.`);
   }
   const rules = `Points: 1 for every £1 you spend. ${REWARD_RULES}`;
-  const text = `GOLDEN VINE REWARDS\n${lines.join("\n")}\n${rules}\n`;
-  const html = `<div style="border:1px solid #c9a84c;border-radius:10px;padding:16px 20px;margin:0 0 24px;">
-    <p style="margin:0 0 8px;font-weight:bold;">Golden Vine Rewards</p>
-    ${lines.map((line) => `<p style="margin:0 0 6px;">${escapeHtml(line)}</p>`).join("")}
-    <p style="margin:10px 0 0;font-size:13px;color:#5f6b55;">${escapeHtml(rules)}</p>
+  const text = `GOLDEN VINE REWARDS\n${lines.join("\n")}\n\nRewards:\n${REWARD_TIERS.map((t) => `${t.points} points: ${t.title} (${TIER_NOTES[t.id] ?? ""})`).join("\n")}\n${rules}\n`;
+
+  const earned = info.earnedToday > 0
+    ? `<div style="display:inline-block;margin-top:10px;background:#e8ece0;color:#526545;border-radius:999px;padding:5px 14px;font-family:Arial,sans-serif;font-size:13px;font-weight:bold;">+${info.earnedToday} points with this visit</div>`
+    : "";
+
+  let status = "";
+  if (info.available.length) {
+    status = `<div style="background:#fffae7;border:2px solid #c9a84c;border-radius:10px;padding:16px 18px;margin:18px 0 6px;text-align:center;">
+        <div style="font-family:${SERIF};font-size:22px;font-weight:bold;color:#34402b;">&#127873; You have a reward to claim!</div>
+        <div style="font-family:Arial,sans-serif;font-size:14px;color:#4a5440;margin-top:6px;">${escapeHtml(readyLine)}</div>
+      </div>`;
+  } else if (info.next) {
+    const pct = Math.max(4, Math.min(100, Math.round((info.points / info.next.points) * 100)));
+    status = `<div style="margin:18px 0 6px;text-align:center;">
+        <div style="font-family:Arial,sans-serif;font-size:14px;color:#4a5440;margin-bottom:8px;"><b>${info.next.points - info.points} more points</b> until ${escapeHtml(info.next.title.toLowerCase())}</div>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;"><tr>
+          <td width="${pct}%" style="background:#c9a84c;height:10px;border-radius:5px 0 0 5px;font-size:0;line-height:0;">&nbsp;</td>
+          <td style="background:#ece5d6;height:10px;border-radius:0 5px 5px 0;font-size:0;line-height:0;">&nbsp;</td>
+        </tr></table>
+      </div>`;
+  }
+
+  const rows: string[] = [];
+  for (let i = 0; i < REWARD_TIERS.length; i += 2) {
+    rows.push(`<tr>${REWARD_TIERS.slice(i, i + 2).map((t) => tierCell(t, info.points >= t.points)).join("")}</tr>`);
+  }
+
+  const html = `<div style="background:#f3ede2;border:2px solid #d6c59c;border-radius:14px;padding:24px 18px 18px;margin:0 0 24px;text-align:center;">
+    <div style="font-family:Arial,sans-serif;font-size:11px;font-weight:bold;letter-spacing:3px;color:#8a6d36;">GOLDEN VINE</div>
+    <div style="font-family:${SERIF};font-style:italic;font-size:38px;line-height:1.1;color:#34402b;">Rewards</div>
+    <div style="background:#ffffff;border:1px solid #e3d8bf;border-radius:12px;padding:18px 12px;margin-top:16px;">
+      <div style="font-family:Arial,sans-serif;font-size:11px;letter-spacing:2px;color:#8b8570;">YOUR POINTS</div>
+      <div style="font-family:${SERIF};font-size:60px;font-weight:bold;line-height:1.05;color:#8a6d36;">${info.points}</div>
+      ${earned}
+    </div>
+    ${status}
+    <div style="font-family:Arial,sans-serif;font-size:13px;color:#4a5440;margin:16px 0 4px;">Earn <b>1 point</b> for every <b>£1</b> you spend</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;">${rows.join("")}</table>
+    <div style="font-family:Arial,sans-serif;font-size:11px;color:#8b8570;margin-top:10px;">${escapeHtml(REWARD_RULES)} Points end after two years without a visit.</div>
   </div>`;
   return { text, html, info };
 }

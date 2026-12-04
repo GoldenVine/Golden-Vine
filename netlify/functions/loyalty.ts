@@ -142,6 +142,7 @@ export const handler = async (event: HandlerEvent): Promise<HandlerResponse> => 
   } catch (error) {
     if (error instanceof LoyaltyError) return json(400, { error: error.message });
     console.error("Rewards request failed", error);
-    return json(500, { error: "Something went wrong with the rewards records" });
+    const detail = error instanceof Error ? error.message.slice(0, 200) : "";
+    return json(500, { error: `Something went wrong with the rewards records${detail ? `: ${detail}` : ""}` });
   }
 };

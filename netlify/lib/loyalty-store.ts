@@ -5,7 +5,9 @@ import type { Member, MemberStore } from "./loyalty";
 
 export function memberStore(event: unknown): MemberStore {
   connectLambda(event as Parameters<typeof connectLambda>[0]);
-  const store = getStore({ name: "loyalty", consistency: "strong" });
+  // Default (eventual) consistency: "strong" reads aren't available to
+  // functions written in the older handler style.
+  const store = getStore("loyalty");
   // Keys are encoded so that any email address is a safe key.
   const k = (email: string) => encodeURIComponent(email);
   return {

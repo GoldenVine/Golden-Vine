@@ -855,25 +855,35 @@ function FormSwitch({ active, onSwitch }: { active: FormType | "purchase"; onSwi
   return <div className="ns-form-switch ns-form-switch-3" role="group" aria-label="Choose your form">{options.map(([type, label]) => <button key={type} type="button" className={`ns-form-switch-button ${active === type ? "is-active" : ""}`} aria-pressed={active === type} onClick={() => onSwitch(type)}>{label}</button>)}</div>;
 }
 
+const REWARD_TITLES: Record<string, string> = {
+  "shorter-bar": "Free shorter bar",
+  "30-off": "£30 off",
+  "gold-15": "15% off a gold piece (up to £90)",
+  "gold-30": "30% off a gold piece (up to £200)",
+};
+const rewardTitles = (member: RewardsMember) => member.available.map((id) => REWARD_TITLES[id] || id);
+
 // "Purchase only": adds points for a jewellery purchase with no consent form.
 function PurchaseOnly() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [amount, setAmount] = useState("");
   const [optIn, setOptIn] = useState(false);
+  const [amountLocked, setAmountLocked] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<{ member: RewardsMember; earned: number; emailed: boolean } | null>(null);
   const signedIn = Boolean(readStaffPin());
 
-  const reset = () => { setName(""); setEmail(""); setAmount(""); setOptIn(false); setErrors({}); setError(""); setResult(null); window.scrollTo({ top: 0 }); };
+  const reset = () => { setName(""); setEmail(""); setAmount(""); setOptIn(false); setAmountLocked(false); setErrors({}); setError(""); setResult(null); window.scrollTo({ top: 0 }); };
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const next: Record<string, string> = {};
     if (!name.trim()) next.name = "Please enter your full name.";
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) next.email = "Please enter a valid email address.";
     if (!/^\d+$/.test(amount) || Number(amount) <= 0) next.amount = "Please enter the amount spent in pounds, e.g. 60.";
+    else if (!amountLocked) next.amount = "Please lock the amount before adding points.";
     if (!optIn) next.optIn = "Please tick to join Golden Vine Rewards.";
     setErrors(next);
     if (Object.keys(next).length) return;
@@ -904,7 +914,7 @@ function PurchaseOnly() {
       <p className="ns-kicker">Golden Vine Rewards</p>
       <h2 className="ns-success-title">{result.earned} points added.</h2>
       <p className="ns-success-copy">{result.member.name || result.member.email} now has <strong>{result.member.points} points</strong>.</p>
-      {ready ? <p className="ns-confirmation-note"><strong>Reward available.</strong> Redeem it on the <a href="/rewards" className="underline">rewards page</a> when they use it.</p> : result.member.next ? <p className="ns-confirmation-note">{result.member.next.points - result.member.points} more points for {result.member.next.title.toLowerCase()}.</p> : null}
+      {ready ? <div className="ns-reward-ready" role="status"><p className="ns-reward-ready-kicker">You have a reward to claim!</p><ul>{rewardTitles(result.member).map((title) => <li key={title}>{title}</li>)}</ul><p className="ns-reward-ready-note">{result.member.available.length > 1 ? "Choose one and ask a member of our team to use it" : "Ask a member of our team to use it"}, today or on your next visit. Rewards can’t be used on SALE items.</p></div> : result.member.next ? <p className="ns-confirmation-note">{result.member.next.points - result.member.points} more points for {result.member.next.title.toLowerCase()}.</p> : null}
       <p className="ns-privacy">{result.emailed ? `Their points balance has been emailed to ${result.member.email}.` : "The points email didn’t send, but the points are saved."}</p>
       <button type="button" className="ns-button ns-button-primary ns-new-form" onClick={reset}>Add another purchase <ArrowRight size={15} /></button>
     </section>;
@@ -914,7 +924,7 @@ function PurchaseOnly() {
     <section className="ns-section">
       <SectionHeading index="Rewards" title="Earn points on your purchase." />
       <p className="ns-section-intro">For jewellery or aftercare bought without a consent form. You earn 1 point for every £1 you spend.</p>
-      {!signedIn ? <div className="ns-submit-error" role="alert"><AlertCircle size={17} />This iPad isn’t signed in to Golden Vine Rewards. A staff member needs to sign in on the <a href="/rewards" className="underline">rewards page</a> first.</div> : null}
+      {!signedIn ? <div className="ns-submit-error" role="alert"><AlertCircle size={17} />This iPad isn’t signed in to Golden Vine Rewards. A staff member needs to sign in on the staff rewards page first.</div> : null}
       <div className="ns-card ns-card-pad ns-rewards-card">
         <label className="ns-checkline"><input type="checkbox" checked={optIn} onChange={(event) => setOptIn(event.target.checked)} aria-invalid={Boolean(errors.optIn)} /><span><strong>{REWARDS_OPT_IN}</strong> Members get their points balance by email. See our <a href="/privacy" target="_blank" rel="noreferrer" className="underline">privacy notice</a>.</span></label>
         <ErrorText message={errors.optIn} />
@@ -922,8 +932,14 @@ function PurchaseOnly() {
       <div className="ns-card ns-card-pad"><div className="ns-grid ns-grid-2">
         <div className="ns-field ns-field-wide"><FieldLabel htmlFor="purchaseName">Full name</FieldLabel><input className="ns-input" id="purchaseName" value={name} onChange={(event) => setName(event.target.value)} aria-invalid={Boolean(errors.name)} /><ErrorText message={errors.name} /></div>
         <div className="ns-field"><FieldLabel htmlFor="purchaseEmail">Email</FieldLabel><input className="ns-input" id="purchaseEmail" type="email" inputMode="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} aria-invalid={Boolean(errors.email)} /><ErrorText message={errors.email} /></div>
-        <div className="ns-field"><FieldLabel htmlFor="purchaseAmount">Amount spent (entered by studio)</FieldLabel><div className="ns-price-input"><span aria-hidden="true">£</span><input className="ns-input" id="purchaseAmount" inputMode="numeric" value={amount} onChange={(event) => setAmount(event.target.value.replace(/[^0-9]/g, ""))} placeholder="e.g. 60" aria-invalid={Boolean(errors.amount)} /></div><ErrorText message={errors.amount} /></div>
       </div></div>
+      <div className={`ns-card ns-card-pad ns-practitioner-card ${amountLocked ? "is-locked" : ""}`}>
+        <div className="ns-practitioner-card-heading"><div><p className="ns-kicker ns-kicker-small">Studio only</p><h3 className="ns-policy-title">Amount spent today</h3><p className="ns-policy-copy">Enter what was paid, then lock it before handing the iPad over.</p></div>
+          <button type="button" className={`ns-lock-button ${amountLocked ? "is-locked" : ""}`} onClick={() => { if (!amountLocked && !/^\d+$/.test(amount)) { setErrors((current) => ({ ...current, amount: "Please enter the amount spent in pounds, e.g. 60." })); return; } setAmountLocked(!amountLocked); setErrors((current) => ({ ...current, amount: "" })); }} aria-pressed={amountLocked}>{amountLocked ? <LockKeyhole size={16} /> : <UnlockKeyhole size={16} />}<span>{amountLocked ? "Amount locked" : "Lock amount"}</span></button>
+        </div>
+        <div className="ns-field"><FieldLabel htmlFor="purchaseAmount">Amount spent</FieldLabel><div className="ns-price-input"><span aria-hidden="true">£</span><input className="ns-input" id="purchaseAmount" inputMode="numeric" value={amount} onChange={(event) => setAmount(event.target.value.replace(/[^0-9]/g, ""))} placeholder="e.g. 60" disabled={amountLocked} aria-invalid={Boolean(errors.amount)} /></div><ErrorText message={errors.amount} /></div>
+        {amountLocked ? <p className="ns-lock-note"><LockKeyhole size={13} /> The amount is locked in. Tap the button to edit it.</p> : null}
+      </div>
       {error ? <div className="ns-submit-error" role="alert"><AlertCircle size={17} />{error}</div> : null}
       <div className="ns-actions"><div className="ns-actions-note"><LockKeyhole size={14} /> Only the studio can add points</div><div className="ns-button-row"><span /><button className="ns-button ns-button-primary" type="submit" disabled={busy || !signedIn}>{busy ? "Adding points…" : "Add points"}{!busy ? <Check size={15} /> : null}</button></div></div>
     </section>
@@ -1191,7 +1207,7 @@ export function Consent() {
         <button type="button" className="underline font-semibold" onClick={() => void downloadConsentCopy(values, signature, idFiles, formType).catch((error) => console.error("The consent copy could not be downloaded.", error))}>Download a copy instead</button></p> : null}
       <button type="button" className="ns-button ns-button-primary ns-new-form" onClick={startNewForm}>Start a new consent form <ArrowRight size={15} /></button>
     </section></main> : <main className="ns-main">
-      <section className="ns-intro"><div className="ns-intro-art" aria-hidden="true"><img src={asset("images/gv-app-logo.webp")} alt="" /><span className="ns-intro-art-line" /></div><p className="ns-kicker">Before your appointment</p><h1 className="ns-title">A little care before we begin.</h1><p className="ns-intro-copy">{FORM_CONFIG[formType].intro}</p>
+      <section className="ns-intro"><div className="ns-intro-art" aria-hidden="true"><img src={asset("images/gv-app-logo.webp")} alt="" /><span className="ns-intro-art-line" /></div><p className="ns-kicker">Before your appointment</p><h1 className="ns-title">A little care before we begin.</h1><p className="ns-intro-copy">{mode === "purchase" ? "Earning points on a purchase? Fill in your details below and we’ll add them to your Golden Vine Rewards balance." : FORM_CONFIG[formType].intro}</p>
         {mode === "purchase" ? <><FormSwitch active="purchase" onSwitch={switchMode} /><p className="ns-form-switch-note">You’re adding a purchase to Golden Vine Rewards.</p></> : step === 0 ? <><FormSwitch active={formType} onSwitch={switchMode} /><p className="ns-form-switch-note">You’re filling in the {FORM_CONFIG[formType].title.toLowerCase()}.</p></> : <p className="ns-form-switch-note">{FORM_CONFIG[formType].title}</p>}</section>
       {mode === "purchase" ? <PurchaseOnly /> : <div className="ns-flow"><Progress step={step} /><form ref={formRef} className="ns-form" name="consent" method="POST" action={formEndpoint} data-netlify="true" onSubmit={submit} noValidate><input type="hidden" name="form-name" value="consent" /><input type="hidden" name="bot-field" value="" aria-hidden="true" />
         {step === 0 ? <DetailsStep formType={formType} values={values} errors={errors} toggleReferral={toggleReferral} updateValue={updateValue} isPractitionerLocked={isPractitionerLocked} setIsPractitionerLocked={setIsPractitionerLocked} /> : null}

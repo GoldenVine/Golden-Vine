@@ -756,3 +756,7 @@
 .ns-history td { padding: 6px 8px; border-bottom: 1px solid var(--line); }
 .ns-history td.is-minus { color: #9b2c2c; }
 .ns-confirmation-note svg { display: inline; vertical-align: -2px; }
+.ns-reward-ready { width: 100%; max-width: 560px; margin: 8px auto 4px; padding: 22px 26px; border: 2px solid #c9a84c; border-radius: 18px; background: #fff6d6; text-align: center; box-shadow: 0 10px 30px rgba(201, 168, 76, .25); }
+.ns-reward-ready-kicker { margin: 0 0 10px; font-size: 22px; font-weight: 800; color: #6b4f0a; }
+.ns-reward-ready ul { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; font-size: 18px; font-weight: 700; color: var(--ink); }
+.ns-reward-ready-note { margin: 0; font-size: 14px; color: var(--ink-soft); }

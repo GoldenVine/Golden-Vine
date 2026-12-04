@@ -190,7 +190,10 @@ export function rewardsEmailBlock(member: Member) {
   if (info.earnedToday > 0) lines.push(`You earned ${info.earnedToday} points with this visit.`);
   lines.push(`Your balance is ${info.points} points.`);
   if (info.available.length) {
-    lines.push(`You have a reward ready to use: ${info.available.map((tier) => tier.title).join(", ")}. Just ask us on your next visit.`);
+    const titles = info.available.map((tier) => tier.title);
+    lines.push(titles.length === 1
+      ? `You have a reward ready to use: ${titles[0]}. Just ask us on your next visit.`
+      : `You have a reward ready to use. Choose from: ${titles.slice(0, -1).join(", ")} or ${titles[titles.length - 1]}. Just ask us on your next visit.`);
   } else if (info.next) {
     lines.push(`Collect ${info.next.points - info.points} more points for ${info.next.title.toLowerCase()}.`);
   }

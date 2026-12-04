@@ -7,7 +7,7 @@
 //   STUDIO_EMAIL_PASSWORD  that mailbox's password
 //   STUDIO_SMTP_HOST       optional, defaults to smtp.ionos.co.uk
 import nodemailer from "nodemailer";
-import { AFTERCARE_EMAILS, REVIEW_URL } from "../lib/aftercare";
+import { AFTERCARE_EMAILS, REVIEW_BOX_HTML, REVIEW_URL } from "../lib/aftercare";
 import { rewardsEmailBlock } from "../lib/loyalty";
 import { findMember } from "../lib/loyalty-store";
 
@@ -81,10 +81,11 @@ export const handler = async (event: HandlerEvent): Promise<HandlerResponse> => 
   let email: { subject: string; html: string; text: string };
   if (payload.formType === "purchase") {
     if (!block) return json(404, { error: "Not a rewards member" });
+    const first = name.split(" ")[0];
     email = {
       subject: "Your Golden Vine Rewards points",
-      html: wrap(`<p>Thank you for shopping with us${name ? `, ${name.split(" ")[0]}` : ""}.</p>${block.html}<p>Loved your visit? <a href="${REVIEW_URL}">Leave us a Google review</a>.</p><p>Best regards,<br>The Golden Vine Team</p>`),
-      text: `Thank you for shopping with us.\n\n${block.text}\nLoved your visit? Leave us a Google review: ${REVIEW_URL}\n\nBest regards,\nThe Golden Vine Team\n`,
+      html: wrap(`${REVIEW_BOX_HTML}<p>Thank you for shopping with us${first ? `, ${first}` : ""}. Here's where your Golden Vine Rewards points stand.</p>${block.html}<p>If you have any questions about your points, just reply to this email or pop into the studio.</p><p>Best regards,</p><p>The Golden Vine Team</p>`),
+      text: `Loved your visit? We'd be so grateful if you could take a minute to leave us a review. It really helps a small studio like ours.\nLeave us a Google review: ${REVIEW_URL}\n\nThank you for shopping with us${first ? `, ${first}` : ""}. Here's where your Golden Vine Rewards points stand.\n\n${block.text}\nIf you have any questions about your points, just reply to this email or pop into the studio.\n\nBest regards,\nThe Golden Vine Team\n`,
     };
   } else {
     const base = AFTERCARE_EMAILS[payload.formType || "piercing"] || AFTERCARE_EMAILS.piercing;

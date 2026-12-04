@@ -43,7 +43,7 @@ function SignIn({ onSignedIn }: { onSignedIn: (pin: string) => void }) {
   return <form className="ns-card ns-card-pad ns-rewards-signin" onSubmit={submit}>
     <h2 className="ns-policy-title">Staff sign in</h2>
     <p className="ns-policy-copy">Enter the staff PIN. This iPad will remember it, so points from consent forms and purchases are added automatically.</p>
-    <div className="ns-field"><label className="ns-label" htmlFor="pin">Staff PIN</label><input className="ns-input" id="pin" type="password" inputMode="numeric" autoComplete="off" value={pin} onChange={(event) => setPin(event.target.value)} /></div>
+    <div className="ns-field"><label className="ns-label" htmlFor="pin">Staff PIN</label><input className="ns-input" id="pin" type="password" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={pin} onChange={(event) => setPin(event.target.value)} /></div>
     {error ? <div className="ns-submit-error" role="alert"><AlertCircle size={17} />{error}</div> : null}
     <button className="ns-button ns-button-primary" type="submit" disabled={busy || !pin.trim()}>{busy ? "Checking…" : "Sign in"} <LockKeyhole size={15} /></button>
   </form>;

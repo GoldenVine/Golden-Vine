@@ -143,6 +143,9 @@ const initialValues: FormValues = {
 };
 
 const stepNames = ["Your details", "Health & safety", "Consent & ID", "Review"];
+// Piercing forms submit straight from Consent & ID; tattoo forms keep the review page.
+const lastStepFor = (formType: FormType): Step => (formType === "piercing" ? 2 : 3);
+const stepLabel = (formType: FormType, index: number) => `0${index} / 0${lastStepFor(formType) + 1}`;
 const referralOptions = ["Facebook", "Instagram", "Google", "Family / Friends", "Other"];
 const formEndpoint = import.meta.env.BASE_URL || "/";
 const MAX_ID_UPLOAD_BYTES = 7 * 1024 * 1024;
@@ -445,14 +448,15 @@ function SignaturePad({ value, onChange, error }: { value: string; onChange: (va
   </div>;
 }
 
-function Progress({ step }: { step: Step }) {
+function Progress({ step, formType }: { step: Step; formType: FormType }) {
+  const names = stepNames.slice(0, lastStepFor(formType) + 1);
   return <aside className="ns-progress" aria-label="Form progress">
     <p className="ns-progress-heading">Your progress</p>
     <ol className="ns-progress-list">
-      {stepNames.map((name, index) => <li className={`ns-progress-item ${index === step ? "is-active" : ""} ${index < step ? "is-done" : ""}`} key={name}>
+      {names.map((name, index) => <li className={`ns-progress-item ${index === step ? "is-active" : ""} ${index < step ? "is-done" : ""}`} key={name}>
         <span className="ns-progress-number">{index < step ? <Check size={13} /> : index + 1}</span>
         <span>{name}</span>
-        {index < stepNames.length - 1 ? <span className="ns-progress-rule" aria-hidden="true" /> : null}
+        {index < names.length - 1 ? <span className="ns-progress-rule" aria-hidden="true" /> : null}
       </li>)}
     </ol>
   </aside>;
@@ -493,7 +497,7 @@ function DetailsStep({
   const areaKey = config.areaKey;
   const age = getAge(values.dateOfBirth);
   return <section className="ns-section" aria-labelledby="details-heading">
-    <SectionHeading index="01 / 04" title="Let’s start with you." />
+    <SectionHeading index={stepLabel(formType, 1)} title="Let’s start with you." />
     <p className="ns-section-intro" id="details-heading">The practical details let us greet you properly and keep in touch if anything changes before your visit.</p>
     {formType === "piercing" ? <div className="ns-card ns-card-pad ns-rewards-card">
       <p className="ns-kicker ns-kicker-small">Golden Vine Rewards</p>
@@ -543,7 +547,7 @@ function DetailsStep({
 function HealthStep({ formType, values, errors, updateValue }: { formType: FormType; values: FormValues; errors: FieldErrors; updateValue: <K extends keyof FormValues>(key: K, value: FormValues[K]) => void }) {
   const config = FORM_CONFIG[formType];
   return <section className="ns-section" aria-labelledby="health-heading">
-    <SectionHeading index="02 / 04" title="Your wellbeing comes first." />
+    <SectionHeading index={stepLabel(formType, 2)} title="Your wellbeing comes first." />
     <p className="ns-section-intro" id="health-heading">Answer honestly and privately. These questions help your {config.practitionerNoun} adapt the appointment or recommend another time if needed.</p>
     <div className="ns-notice"><Sparkles size={17} /><span>This is not medical advice or a diagnosis. If you are unsure how a condition or medication may affect {config.activity}, please speak with a qualified healthcare professional before your appointment.</span></div>
      <div className="ns-card ns-card-pad"><div className="ns-grid">{config.healthQuestions.map(([name, title, hint]) => <fieldset className="ns-fieldset" key={name}><legend className="ns-legend">{title}{hint ? <span className="ns-legend-note">{hint}</span> : null}</legend><ChoiceGroup name={name} value={String(values[name])} options={name === "eating" ? ["Yes", "No"] : ["No", "Yes"]} onChange={(value) => updateValue(name, value as never)} error={errors[name]} /></fieldset>)}</div></div>
@@ -575,7 +579,7 @@ function ConsentStep({
 }) {
   const config = FORM_CONFIG[formType];
   return <section className="ns-section" aria-labelledby="consent-heading">
-    <SectionHeading index="03 / 04" title="Read, then make it yours." />
+    <SectionHeading index={stepLabel(formType, 3)} title="Read, then make it yours." />
     <p className="ns-section-intro" id="consent-heading">Consent should feel informed, never rushed. Please read each point carefully. Photography is optional; every other acknowledgment is required.</p>
     <div className="ns-card ns-card-pad"><div className="ns-policy-list">
        {config.consentPolicies.map(([key, title, copy]) => <div className="ns-policy-item" key={key}><h3 className="ns-policy-title">{title}</h3><p className="ns-policy-copy">{copy}</p><label className="ns-checkline"><input type="checkbox" name={key} value="Yes" checked={Boolean(values[key])} onChange={(event) => updateValue(key, event.target.checked as never)} aria-invalid={Boolean(errors[key])} /><span><strong>I acknowledge this.</strong></span></label><ErrorText message={errors[key]} /></div>)}
@@ -1193,12 +1197,13 @@ export function Consent() {
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (step < 3) {
+    if (step < lastStepFor(formType)) {
       goToStep((step + 1) as Step);
       return;
     }
-    if (!validateStep(0) || !validateStep(1) || !validateStep(2)) {
-      setStep(0);
+    const firstInvalid = ([0, 1, 2] as Step[]).find((index) => !validateStep(index));
+    if (firstInvalid !== undefined) {
+      setStep(firstInvalid);
       window.setTimeout(() => formRef.current?.querySelector('[aria-invalid="true"]')?.scrollIntoView({ behavior: "smooth", block: "center" }), 0);
       return;
     }
@@ -1267,13 +1272,13 @@ export function Consent() {
       {mode === "purchase" && purchaseDone ? null : <section className="ns-intro"><div className="ns-intro-art" aria-hidden="true"><img src={asset("images/gv-app-logo.webp")} alt="" /><span className="ns-intro-art-line" /></div><p className="ns-kicker">Before your appointment</p><h1 className="ns-title">A little care before we begin.</h1><p className="ns-intro-copy">{mode === "purchase" ? "Earning points on a purchase? Fill in your details below and we’ll add them to your Golden Vine Rewards balance." : FORM_CONFIG[formType].intro}</p>
         {mode === "purchase" ? <><FormSwitch active="purchase" onSwitch={switchMode} /><p className="ns-form-switch-note">You’re adding a purchase to Golden Vine Rewards.</p></> : step === 0 ? <><FormSwitch active={formType} onSwitch={switchMode} /><p className="ns-form-switch-note">You’re filling in the {FORM_CONFIG[formType].title.toLowerCase()}.</p></> : <p className="ns-form-switch-note">{FORM_CONFIG[formType].title}</p>}
         {mode === "purchase" || step === 0 ? <StaffGate small label="Staff: rewards" onUnlock={() => { window.location.href = "/rewards"; }} /> : null}</section>}
-      {mode === "purchase" ? <PurchaseOnly onDoneChange={setPurchaseDone} /> : <div className="ns-flow"><Progress step={step} /><form ref={formRef} className="ns-form" name="consent" method="POST" action={formEndpoint} data-netlify="true" onSubmit={submit} noValidate><input type="hidden" name="form-name" value="consent" /><input type="hidden" name="bot-field" value="" aria-hidden="true" />
+      {mode === "purchase" ? <PurchaseOnly onDoneChange={setPurchaseDone} /> : <div className="ns-flow"><Progress step={step} formType={formType} /><form ref={formRef} className="ns-form" name="consent" method="POST" action={formEndpoint} data-netlify="true" onSubmit={submit} noValidate><input type="hidden" name="form-name" value="consent" /><input type="hidden" name="bot-field" value="" aria-hidden="true" />
         {step === 0 ? <DetailsStep formType={formType} values={values} errors={errors} toggleReferral={toggleReferral} updateValue={updateValue} isPractitionerLocked={isPractitionerLocked} setIsPractitionerLocked={setIsPractitionerLocked} /> : null}
         {step === 1 ? <HealthStep formType={formType} values={values} errors={errors} updateValue={updateValue} /> : null}
         {step === 2 ? <ConsentStep formType={formType} values={values} errors={errors} updateValue={updateValue} signature={signature} setSignature={setSignature} idFiles={idFiles} fileError={fileError} readFile={readFile} removeFile={removeFile} idInputRef={idInputRef} cameraInputRef={cameraInputRef} /> : null}
          {step === 3 ? <ReviewStep formType={formType} values={values} signature={signature} idFiles={idFiles} confirmationCode={confirmationCode} confirmationCodeError={errors.confirmationCode} onConfirmationCodeChange={(value) => { setConfirmationCode(value); setErrors((current) => { if (!current.confirmationCode) return current; const next = { ...current }; delete next.confirmationCode; return next; }); }} /> : null}
         {submitError ? <div className="ns-submit-error" role="alert"><AlertCircle size={17} />{submitError}</div> : null}
-        <div className="ns-actions"><div className="ns-actions-note"><LockKeyhole size={14} /> Saved only when you submit</div><div className="ns-button-row">{step > 0 ? <button className="ns-button ns-button-quiet" type="button" onClick={() => goToStep((step - 1) as Step)}><ArrowLeft size={15} /> Previous</button> : <span />}{step < 3 ? <button className="ns-button ns-button-primary" type="button" disabled={step === 0 && isUnderTattooAge(formType, values.dateOfBirth)} onClick={() => goToStep((step + 1) as Step)}>Continue <ArrowRight size={15} /></button> : <button className="ns-button ns-button-primary" type="submit" disabled={isSubmitting}>{isSubmitting ? "Sending securely…" : "Submit consent"}{!isSubmitting ? <Check size={15} /> : null}</button>}</div></div>
+        <div className="ns-actions"><div className="ns-actions-note"><LockKeyhole size={14} /> Saved only when you submit</div><div className="ns-button-row">{step > 0 ? <button className="ns-button ns-button-quiet" type="button" onClick={() => goToStep((step - 1) as Step)}><ArrowLeft size={15} /> Previous</button> : <span />}{step < lastStepFor(formType) ? <button className="ns-button ns-button-primary" type="button" disabled={step === 0 && isUnderTattooAge(formType, values.dateOfBirth)} onClick={() => goToStep((step + 1) as Step)}>Continue <ArrowRight size={15} /></button> : <button className="ns-button ns-button-primary" type="submit" disabled={isSubmitting}>{isSubmitting ? "Sending securely…" : "Submit consent"}{!isSubmitting ? <Check size={15} /> : null}</button>}</div></div>
         <p className="ns-privacy">Privacy note: your details are sent securely to Golden Vine, and your health answers, signature and any ID images go privately to the studio. We keep consent forms for two years; see our <a href="/privacy" target="_blank" rel="noreferrer" className="underline">privacy notice</a>. This form is not medical advice; please speak to a qualified healthcare professional about health concerns.</p>
       </form></div>}
     </main>}

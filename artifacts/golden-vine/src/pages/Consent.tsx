@@ -913,7 +913,7 @@ function StaffGate({ label, onUnlock, small = false }: { label: string; onUnlock
 }
 
 // "Purchase only": adds points for a jewellery purchase with no consent form.
-function PurchaseOnly() {
+function PurchaseOnly({ onDoneChange }: { onDoneChange: (done: boolean) => void }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [amount, setAmount] = useState("");
@@ -925,7 +925,7 @@ function PurchaseOnly() {
   const [result, setResult] = useState<{ member: RewardsMember; earned: number; emailed: boolean } | null>(null);
   const signedIn = Boolean(readStaffPin());
 
-  const reset = () => { setName(""); setEmail(""); setAmount(""); setOptIn(false); setAmountLocked(false); setErrors({}); setError(""); setResult(null); window.scrollTo({ top: 0 }); };
+  const reset = () => { setName(""); setEmail(""); setAmount(""); setOptIn(false); setAmountLocked(false); setErrors({}); setError(""); setResult(null); onDoneChange(false); window.scrollTo({ top: 0 }); };
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const next: Record<string, string> = {};
@@ -948,7 +948,8 @@ function PurchaseOnly() {
         emailed = false;
       }
       setResult({ member: award.member, earned: award.earned, emailed });
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      onDoneChange(true);
+      window.scrollTo({ top: 0 });
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "The points could not be added.");
     } finally {
@@ -1006,6 +1007,7 @@ export function Consent() {
   const [submitError, setSubmitError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [purchaseDone, setPurchaseDone] = useState(false);
   const [emailStatus, setEmailStatus] = useState<"sent" | "unconfigured" | "failed" | null>(null);
   const [archiveStatus, setArchiveStatus] = useState<"sent" | "unconfigured" | "failed" | null>(null);
   const [rewardsResult, setRewardsResult] = useState<{ member: RewardsMember; earned: number } | null>(null);
@@ -1260,10 +1262,10 @@ export function Consent() {
         <button type="button" className="underline font-semibold" onClick={() => void downloadConsentCopy(values, signature, idFiles, formType).catch((error) => console.error("The consent copy could not be downloaded.", error))}>Download a copy instead</button></p> : null}
       <StaffGate label="Start a new consent form" onUnlock={startNewForm} />
     </section></main> : <main className="ns-main">
-      <section className="ns-intro"><div className="ns-intro-art" aria-hidden="true"><img src={asset("images/gv-app-logo.webp")} alt="" /><span className="ns-intro-art-line" /></div><p className="ns-kicker">Before your appointment</p><h1 className="ns-title">A little care before we begin.</h1><p className="ns-intro-copy">{mode === "purchase" ? "Earning points on a purchase? Fill in your details below and we’ll add them to your Golden Vine Rewards balance." : FORM_CONFIG[formType].intro}</p>
+      {mode === "purchase" && purchaseDone ? null : <section className="ns-intro"><div className="ns-intro-art" aria-hidden="true"><img src={asset("images/gv-app-logo.webp")} alt="" /><span className="ns-intro-art-line" /></div><p className="ns-kicker">Before your appointment</p><h1 className="ns-title">A little care before we begin.</h1><p className="ns-intro-copy">{mode === "purchase" ? "Earning points on a purchase? Fill in your details below and we’ll add them to your Golden Vine Rewards balance." : FORM_CONFIG[formType].intro}</p>
         {mode === "purchase" ? <><FormSwitch active="purchase" onSwitch={switchMode} /><p className="ns-form-switch-note">You’re adding a purchase to Golden Vine Rewards.</p></> : step === 0 ? <><FormSwitch active={formType} onSwitch={switchMode} /><p className="ns-form-switch-note">You’re filling in the {FORM_CONFIG[formType].title.toLowerCase()}.</p></> : <p className="ns-form-switch-note">{FORM_CONFIG[formType].title}</p>}
-        {mode === "purchase" || step === 0 ? <StaffGate small label="Staff: rewards" onUnlock={() => { window.location.href = "/rewards"; }} /> : null}</section>
-      {mode === "purchase" ? <PurchaseOnly /> : <div className="ns-flow"><Progress step={step} /><form ref={formRef} className="ns-form" name="consent" method="POST" action={formEndpoint} data-netlify="true" onSubmit={submit} noValidate><input type="hidden" name="form-name" value="consent" /><input type="hidden" name="bot-field" value="" aria-hidden="true" />
+        {mode === "purchase" || step === 0 ? <StaffGate small label="Staff: rewards" onUnlock={() => { window.location.href = "/rewards"; }} /> : null}</section>}
+      {mode === "purchase" ? <PurchaseOnly onDoneChange={setPurchaseDone} /> : <div className="ns-flow"><Progress step={step} /><form ref={formRef} className="ns-form" name="consent" method="POST" action={formEndpoint} data-netlify="true" onSubmit={submit} noValidate><input type="hidden" name="form-name" value="consent" /><input type="hidden" name="bot-field" value="" aria-hidden="true" />
         {step === 0 ? <DetailsStep formType={formType} values={values} errors={errors} toggleReferral={toggleReferral} updateValue={updateValue} isPractitionerLocked={isPractitionerLocked} setIsPractitionerLocked={setIsPractitionerLocked} /> : null}
         {step === 1 ? <HealthStep formType={formType} values={values} errors={errors} updateValue={updateValue} /> : null}
         {step === 2 ? <ConsentStep formType={formType} values={values} errors={errors} updateValue={updateValue} signature={signature} setSignature={setSignature} idFiles={idFiles} fileError={fileError} readFile={readFile} removeFile={removeFile} idInputRef={idInputRef} cameraInputRef={cameraInputRef} /> : null}

@@ -45,6 +45,21 @@ function hostAllowed(headers: HandlerEvent["headers"]) {
   }
 }
 
+// Put the rewards card just under the "Loved your visit?" review box, so the
+// review button stays first. Falls back to the top if the box isn't found.
+function afterReviewBox(html: string, inner: string) {
+  const start = html.indexOf("Loved your visit?");
+  const end = start === -1 ? -1 : html.indexOf("</div>", html.indexOf("</a>", start));
+  if (end === -1) return inner + html;
+  const cut = end + "</div>".length;
+  return html.slice(0, cut) + inner + html.slice(cut);
+}
+
+function afterReviewText(text: string, inner: string) {
+  const cut = text.indexOf("\n\n");
+  return cut === -1 ? `${inner}\n${text}` : `${text.slice(0, cut)}\n\n${inner}${text.slice(cut + 2)}`;
+}
+
 export const handler = async (event: HandlerEvent): Promise<HandlerResponse> => {
   if (event.httpMethod !== "POST") return json(405, { error: "Method not allowed" });
   if (!hostAllowed(event.headers)) return json(403, { error: "Not allowed" });
@@ -90,7 +105,7 @@ export const handler = async (event: HandlerEvent): Promise<HandlerResponse> => 
   } else {
     const base = AFTERCARE_EMAILS[payload.formType || "piercing"] || AFTERCARE_EMAILS.piercing;
     email = block
-      ? { subject: base.subject, html: wrap(block.html) + base.html, text: `${block.text}\n${base.text}` }
+      ? { subject: base.subject, html: afterReviewBox(base.html, block.html), text: afterReviewText(base.text, block.text) }
       : base;
   }
 

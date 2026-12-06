@@ -616,7 +616,7 @@ function ReviewStep({
     ...(formType === "piercing" ? [["Guardian", values.guardianName ? `${values.guardianName} · ${values.guardianRelationship}` : "Not required"]] : []), ["Health screening", `Complete — answers shared with your ${config.practitionerNoun}`],
     ["Photography", values.photography || "Not chosen"], ["Signature", signature ? "Captured" : "Missing"], ["Photo ID", idFiles.length ? `${idFiles.length} photo${idFiles.length === 1 ? "" : "s"} attached` : "Not provided (optional)"],
   ];
-  return <section className="ns-section" aria-labelledby="review-heading"><SectionHeading index="04 / 04" title="A final look together." /><p className="ns-section-intro" id="review-heading">Please check the details below. You can use Previous to make any changes before submitting.</p><div className="ns-review">{rows.map(([label, value]) => <div className="ns-review-row" key={label}><span className="ns-review-label">{label}</span><span className="ns-review-value">{value || "Not provided"}</span></div>)}</div><div className="ns-notice"><FileCheck2 size={17} /><span>When you submit, your answers are sent securely to Golden Vine, and a copy with your signature and any ID photos goes privately to the studio.</span></div><div className="ns-card ns-card-pad ns-confirmation-code"><div className="ns-field"><FieldLabel htmlFor="confirmation-code">Final confirmation code</FieldLabel><p className="ns-policy-copy">Enter the four-digit code provided by Golden Vine to confirm that you have reviewed everything above.</p><input className="ns-input ns-code-input" id="confirmation-code" inputMode="numeric" autoComplete="off" maxLength={4} pattern="[0-9]{4}" value={confirmationCode} onChange={(event) => onConfirmationCodeChange(event.target.value.replace(/\D/g, "").slice(0, 4))} aria-invalid={Boolean(confirmationCodeError)} aria-describedby="confirmation-code-help" /><span className="ns-label-hint" id="confirmation-code-help">This code is not saved with your consent form.</span><ErrorText message={confirmationCodeError} /></div></div></section>;
+  return <section className="ns-section" aria-labelledby="review-heading"><SectionHeading index="04 / 04" title="A final look together." /><p className="ns-section-intro" id="review-heading">Please check your details below. If anything needs changing, tap Previous. When everything looks right, tap Submit.</p><div className="ns-review">{rows.map(([label, value]) => <div className="ns-review-row" key={label}><span className="ns-review-label">{label}</span><span className="ns-review-value">{value || "Not provided"}</span></div>)}</div><div className="ns-notice"><FileCheck2 size={17} /><span>When you submit, your answers are sent securely to Golden Vine, and a copy with your signature and any ID photos goes privately to the studio.</span></div></section>;
 }
 
 function formatPrice(value: string) {
@@ -1202,11 +1202,6 @@ export function Consent() {
       window.setTimeout(() => formRef.current?.querySelector('[aria-invalid="true"]')?.scrollIntoView({ behavior: "smooth", block: "center" }), 0);
       return;
     }
-    if (confirmationCode !== "1111") {
-      setErrors((current) => ({ ...current, confirmationCode: "Please enter the four-digit confirmation code before submitting." }));
-      window.setTimeout(() => formRef.current?.querySelector('[aria-invalid="true"]')?.scrollIntoView({ behavior: "smooth", block: "center" }), 0);
-      return;
-    }
     setSubmitError("");
     setIsSubmitting(true);
     try {
@@ -1250,9 +1245,16 @@ export function Consent() {
     <Seo title="Consent form" description="Complete your Golden Vine consent form before your appointment." path="/consent" noindex />
     <Header easyRead={easyRead} onToggleEasyRead={toggleEasyRead} isAutomatic={easyReadPreference === null && isLandscapeCoarse} />
     {submitted ? <main className="ns-main"><section className="ns-success" aria-live="polite">
-      <div className="ns-success-mark"><Check size={31} strokeWidth={2.3} /></div><p className="ns-kicker">Received by Golden Vine</p><h1 className="ns-success-title">You’re all set.</h1>
-       <p className="ns-success-copy">Thank you for taking the time to share this with us. Your consent form has been securely received by the studio team, and we’ll talk through everything again when you arrive.</p>
-      {rewardsResult ? <RewardNotice member={rewardsResult.member} earned={rewardsResult.earned} /> : null}
+      <div className="ns-success-mark"><Check size={31} strokeWidth={2.3} /></div>
+      {rewardsResult ? <>
+        <p className="ns-kicker">Golden Vine Rewards</p>
+        <h1 className="ns-success-title">{rewardsResult.earned} points added.</h1>
+        <p className="ns-success-copy">Your consent form is with the studio. {rewardsResult.member.name || values.fullName || "You"} now {rewardsResult.member.name || values.fullName ? "has" : "have"} <strong>{rewardsResult.member.points} points</strong>.</p>
+        <RewardNotice member={rewardsResult.member} earned={rewardsResult.earned} />
+      </> : <>
+        <p className="ns-kicker">Received by Golden Vine</p><h1 className="ns-success-title">You’re all set.</h1>
+        <p className="ns-success-copy">Thank you for taking the time to share this with us. Your consent form has been securely received by the studio team, and we’ll talk through everything again when you arrive.</p>
+      </>}
       {emailStatus === "sent" ? <p className="ns-confirmation-note">A confirmation copy has also been sent to {values.email}.</p> : null}
       {emailStatus === "unconfigured" ? <p className="ns-confirmation-note">Your form is safely with the studio. We’ll confirm any appointment details with you directly.</p> : null}
       {emailStatus === "failed" ? <p className="ns-confirmation-note">Your form is safely with the studio. We’ll confirm any appointment details with you directly.</p> : null}

@@ -9,6 +9,7 @@ import {
   LoyaltyError,
   REWARD_RULES,
   REWARD_TIERS,
+  addMember,
   adjust,
   availableRewards,
   award,
@@ -111,6 +112,14 @@ export const handler = async (event: HandlerEvent): Promise<HandlerResponse> => 
           name: String(payload.name || ""),
           amount: Number(payload.amount),
           note: String(payload.note || "").slice(0, 120),
+        });
+        return json(200, { member: view(member), earned });
+      }
+      case "add": {
+        const { member, earned } = await addMember(store, {
+          email: validEmail(payload.email),
+          name: String(payload.name || ""),
+          amount: Number(payload.amount || 0),
         });
         return json(200, { member: view(member), earned });
       }

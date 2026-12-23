@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { AlertCircle, ArrowLeft, Check, LockKeyhole, Search } from "lucide-react";
+import { AlertCircle, ArrowLeft, Check, LockKeyhole, Search, UserPlus } from "lucide-react";
 import { Seo } from "@/components/Seo";
 import { useNoAutofill } from "@/lib/noAutofill";
 import { RewardsError, readStaffPin, rewardsRequest, saveStaffPin, type Member, type RewardTier } from "@/lib/rewards";
@@ -161,6 +161,71 @@ function MemberPanel({ member, tiers, rules, onChanged, onRemoved, onBack }: {
   </div>;
 }
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// Add someone who forgot to tick the rewards box. Points for today's spend are
+// optional; the client can be emailed their points straight away.
+function AddMember({ onAdded }: { onAdded: (member: Member) => void }) {
+  const [open, setOpen] = useState(false);
+  const [email, setEmail] = useState("");
+  const [name, setName] = useState("");
+  const [amount, setAmount] = useState("");
+  const [sendEmail, setSendEmail] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setError("");
+    setMessage("");
+    const cleanEmail = email.trim().toLowerCase();
+    if (!EMAIL_PATTERN.test(cleanEmail)) { setError("Enter a valid email address."); return; }
+    const spent = amount.trim() ? Number(amount) : 0;
+    if (!Number.isFinite(spent) || spent < 0) { setError("Enter the amount spent in pounds, or leave it blank."); return; }
+    setBusy(true);
+    try {
+      const result = await rewardsRequest<{ member: Member; earned: number }>("add", { email: cleanEmail, name: name.trim(), amount: Math.floor(spent) });
+      let emailed = false;
+      if (sendEmail) {
+        try {
+          const response = await fetch("/.netlify/functions/send-aftercare", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ formType: "purchase", email: cleanEmail, name: name.trim() }) });
+          emailed = response.ok;
+        } catch {
+          emailed = false;
+        }
+      }
+      onAdded(result.member);
+      setMessage(`Added ${result.member.name || result.member.email} with ${result.member.points} points.${sendEmail ? (emailed ? " Their points email is on its way." : " The points email couldn’t be sent.") : ""}`);
+      setEmail(""); setName(""); setAmount("");
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Couldn’t add this member.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!open) return <div>
+    <button type="button" className="ns-button ns-button-quiet" onClick={() => { setOpen(true); setMessage(""); }}><UserPlus size={16} /> Add a member by email</button>
+    {message ? <p className="ns-policy-copy" role="status"><Check size={15} /> {message}</p> : null}
+  </div>;
+
+  return <form className="ns-card ns-card-pad ns-add-member" onSubmit={submit} noValidate>
+    <h2 className="ns-policy-title">Add a member</h2>
+    <p className="ns-policy-copy">For someone who forgot to tick the rewards box. Only add people who have asked to join.</p>
+    <div className="ns-field"><label className="ns-label" htmlFor="addEmail">Email</label><input className="ns-input" id="addEmail" type="email" inputMode="email" autoCapitalize="none" value={email} onChange={(event) => setEmail(event.target.value)} /></div>
+    <div className="ns-field"><label className="ns-label" htmlFor="addName">Name (optional)</label><input className="ns-input" id="addName" value={name} onChange={(event) => setName(event.target.value)} /></div>
+    <div className="ns-field"><label className="ns-label" htmlFor="addAmount">Spent today in £ (optional)</label><input className="ns-input" id="addAmount" inputMode="decimal" placeholder="e.g. 65" value={amount} onChange={(event) => setAmount(event.target.value.replace(/[^0-9.]/g, ""))} /><small className="ns-policy-copy">1 point per £1. Leave blank to add them with 0 points.</small></div>
+    <label className="ns-checkline"><input type="checkbox" checked={sendEmail} onChange={(event) => setSendEmail(event.target.checked)} /><span>Email them their points balance</span></label>
+    {error ? <div className="ns-submit-error" role="alert"><AlertCircle size={17} />{error}</div> : null}
+    {message ? <p className="ns-policy-copy" role="status"><Check size={15} /> {message}</p> : null}
+    <div className="ns-button-row">
+      <button type="button" className="ns-button ns-button-quiet" onClick={() => { setOpen(false); setError(""); }}>Close</button>
+      <button type="submit" className="ns-button ns-button-primary" disabled={busy}>{busy ? "Adding…" : "Add member"}</button>
+    </div>
+  </form>;
+}
+
 export function Rewards() {
   useNoAutofill();
   const [pin, setPin] = useState(readStaffPin);
@@ -226,6 +291,7 @@ export function Rewards() {
           <div className="ns-rewards-search"><Search size={17} /><input className="ns-input" placeholder="Search by name or email" value={query} onChange={(event) => setQuery(event.target.value)} /></div>
           <label className="ns-checkline"><input type="checkbox" checked={onlyReady} onChange={(event) => setOnlyReady(event.target.checked)} /><span>Only show members with a reward available ({readyCount})</span></label>
         </div>
+        <AddMember onAdded={(member) => merge([member])} />
         {error ? <div className="ns-submit-error" role="alert"><AlertCircle size={17} />{error}</div> : null}
         {loading ? <p className="ns-policy-copy">Loading members…</p> : null}
         {!loading && !shown.length ? <p className="ns-policy-copy">{members.length ? "No members match." : "No members yet. Clients join by ticking the rewards box on the piercing consent form or a Purchase only entry."}</p> : null}

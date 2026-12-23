@@ -104,6 +104,23 @@ export async function award(store: MemberStore, input: { email: string; name: st
   return { member, earned: amount };
 }
 
+// Staff adding someone by email (e.g. they forgot to tick the box). Optionally
+// adds points for what they spent today. Refuses if they're already a member.
+export async function addMember(store: MemberStore, input: { email: string; name: string; amount: number }) {
+  const key = normaliseEmail(input.email);
+  if (await store.get(key)) throw new LoyaltyError("This email is already a member. Search for them instead.");
+  const amount = Math.floor(Number(input.amount) || 0);
+  if (amount < 0 || amount > 20000) throw new LoyaltyError("Invalid amount");
+  const member = newMember(key, cleanName(input.name));
+  if (amount > 0) {
+    member.points = amount;
+    member.lifetimePoints = amount;
+    addHistory(member, { type: "earn", points: amount, amount, note: "Added by staff" });
+  }
+  await store.set(key, member);
+  return { member, earned: amount };
+}
+
 export async function redeem(store: MemberStore, input: { email: string; tierId: string }) {
   const key = normaliseEmail(input.email);
   const member = await store.get(key);
